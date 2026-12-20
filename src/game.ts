@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GameAudio } from "./audio";
-import { calendar } from "./calendar";
+import { countdown, showCountdown } from "./calendar";
 import { Hud, MissionCard, ShopEntry, ShopMenu } from "./hud";
 import { Flashback } from "./flashback";
 import { Favours } from "./favours";
@@ -321,7 +321,7 @@ export class Game {
     this.hud.show();
     this.touch.show(true);
     if (loaded) {
-      this.hud.toast(`Welcome back! It's ${calendar(this.s.day).date}.`);
+      this.hud.toast(`Welcome back! ${countdown(this.s.day)}.`);
     } else {
       this.hud.toast("Rock bottom. Time to earn it all back before Christmas.");
       setTimeout(() => this.hud.toast("The Gift Depot always needs delivery help."), 1500);
@@ -678,7 +678,7 @@ export class Game {
       list.push({ pos: w.cabin.pos, radius: 2.2, label: sleepy ? "Sleep in your cozy cabin" : "Your cabin (sleep after 19:00)", run: sleepy ? () => this.sleep(true) : undefined });
     }
 
-    const fireLabel = s.sticks > 0 ? `Add firewood (${s.sticks})` : s.fuel > 0 ? "Warm your hands" : "The fire is out. Find sticks!";
+    const fireLabel = s.sticks > 0 ? `Add firewood (${s.sticks}) · 🔥 ${Math.ceil(s.fuel)}%` : s.fuel > 0 ? "Warm your hands" : "The fire is out. Find sticks!";
     list.push({ pos: w.fire.pos, radius: 2.2, label: fireLabel, run: s.sticks > 0 ? () => this.feedFire() : undefined });
 
     if (s.sticks < MAX_STICKS) {
@@ -993,7 +993,7 @@ export class Game {
   private openFoodStand(): void {
     this.releaseMouse();
     const entries = (): ShopEntry[] =>
-      FOOD_ITEMS.map((f) => ({ name: f.name, desc: f.desc, price: f.price, blocked: "feast" in f && this.s.day < FEAST_DAY ? `Christmas menu from Dec ${FEAST_DAY}` : null }));
+      FOOD_ITEMS.map((f) => ({ name: f.name, desc: f.desc, price: f.price, blocked: "feast" in f && this.s.day < FEAST_DAY ? `Christmas menu from ${25 - FEAST_DAY} days before Christmas` : null }));
     this.shopMenu.open("Cocoa & Cookies", "Warm treats for cold paws.", entries(), this.s.coins, (i) => {
       const f = FOOD_ITEMS[i];
       if (this.s.coins < f.price || entries()[i].blocked) return;
@@ -1026,8 +1026,8 @@ export class Game {
     const insulation = (["lining", "quilt", "tarp"] as const).filter((id) => this.owns(id)).length;
     const thinner = !night ? 0 : inCabin ? 0 : this.owns("bag") ? 1 : Math.max(1, (warm ? 4 : 9) - insulation * (warm ? 1 : 2));
     this.audio.lullaby();
-    const wake = calendar(s.hours >= 19 ? s.day + 1 : s.day);
-    const caption = night ? `Zzz…<br><small>${wake.date} · ${wake.countdown}</small>` : "A quick nap… Zzz";
+    const wake = countdown(s.hours >= 19 ? s.day + 1 : s.day);
+    const caption = night ? `Zzz…<br><small>${wake}</small>` : "A quick nap… Zzz";
     await this.hud.fade(caption, () => {
       s.hours += slept;
       if (s.hours >= 24) {
@@ -1172,7 +1172,7 @@ export class Game {
           : {
               icon: "🛷",
               title: s.day === 24 ? "Christmas Eve!" : `Christmas Eve in ${24 - s.day} day${24 - s.day > 1 ? "s" : ""}`,
-              detail: missing.length ? `Still need: ${missing.join(", ")}` : "Ready! Go to the Gift Depot after 17:00 on Dec 24",
+              detail: missing.length ? `Still need: ${missing.join(", ")}` : "Ready! Go to the Gift Depot after 17:00 on Christmas Eve",
               kind: "goal",
               progress: 1 - missing.length / 4,
             },
@@ -1312,8 +1312,20 @@ export class Game {
     this.hud.setStat("belly", s.weight, 50);
     const hint = !this.touch.enabled && !document.pointerLockElement && !this.shopMenu.isOpen && !this.busy;
     document.getElementById("look-hint")!.classList.toggle("hidden", !hint);
-    this.hud.setInfo(calendar(s.day), s.hours, s.coins, s.sticks, MAX_STICKS, s.fuel);
+    this.hud.setInfo(s.hours, showCountdown(s.day, s.hours) ? countdown(s.day) : null, s.coins, s.sticks, MAX_STICKS);
+    this.updateFireLabel();
     document.getElementById("cans")!.textContent = `🥫 ${s.cans}/${MAX_CANS}`;
+  }
+
+  /** The firewood meter floats over the campfire while it's near and on screen. */
+  private updateFireLabel(): void {
+    const fire = this.world.fire.pos;
+    let at: { x: number; y: number } | null = null;
+    if (!this.busy && this.player.pos.distanceTo(fire) < 22) {
+      const p = fire.clone().addScaledVector(fire.clone().normalize(), 1.6).project(this.camera);
+      if (p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05) at = { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight };
+    }
+    this.hud.setFireLabel(at, this.s.fuel);
   }
 
   /** For debugging from the console. */

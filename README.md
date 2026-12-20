@@ -1,7 +1,7 @@
 # Ho Ho Hobo
 
 A cute low-poly 3D web game. Santa lost everything at poker with the elves and now lives in a
-cardboard box in a clearing in the woods on a small snowy planet. The fire has burned low: first gather firewood, then find something for your feet. Scrape together coins by singing carols at doors, begging on benches and recycling cans. Make do with junk (paper-bag boots, a bin-bag poncho) until the Gift Depot will hire you to deliver presents; it has more parcels each day as Christmas nears. Spend on buying back your things at the pawn shop, or on fixing up your box (from its own shelter screen) so cold nights cost less belly. From Dec 15 the food stand serves a Christmas menu: fatten up to belly 90 by Christmas Eve. With the full suit, the sleigh, the reindeer and a round belly, load every present at the Gift Depot on Christmas Eve evening and fly the sleigh over every house. Watch for blizzard days (forecast the night before), help townsfolk with small favours, and use the minimap (bottom right, or top left on touch) to find your way. Keep warm, eat, sleep outside
+cardboard box in a clearing in the woods on a small snowy planet. The fire has burned low: first gather firewood, then find something for your feet. Scrape together coins by singing carols at doors, begging on benches and recycling cans. Make do with junk (paper-bag boots, a bin-bag poncho) until the Gift Depot will hire you to deliver presents; it has more parcels each day as Christmas nears. Spend on buying back your things at the pawn shop, or on fixing up your box (from its own shelter screen) so cold nights cost less belly. Ten days before Christmas the food stand serves a Christmas menu: fatten up to belly 90 by Christmas Eve. With the full suit, the sleigh, the reindeer and a round belly, load every present at the Gift Depot on Christmas Eve evening and fly the sleigh over every house. Watch for blizzard days (forecast the night before), help townsfolk with small favours, and use the minimap (bottom right) to find your way. The clock shows the countdown to Christmas each morning; the firewood level floats over the campfire. Keep warm, eat, sleep outside
 by the campfire, and buy back your hat, sleeping bag, sleigh, reindeer and finally your cabin.
 
 ## Run
@@ -17,7 +17,7 @@ Without `just`: `npm install && npm run dev`, then open http://localhost:5173.
 
 Controls: WASD move (relative to the camera), mouse look (click the game to capture the mouse, Esc
 releases it), arrow keys turn the camera, Shift run, E (or Space) interact, M sound, wheel zoom,
-1–9 buy in shops. On touch screens: drag on the left half to move, drag on the right half to look, ✋ to interact, 🏃 to run.
+1–9 buy in shops. On touch screens: drag on the left half to move, drag on the right half to look, push the stick past its ring to run, tap the action prompt to interact.
 
 All sound is synthesised in `src/audio.ts` (WebAudio, no audio files). The music is a playlist of
 public-domain carols arranged for music box in `src/songs.ts`.
@@ -47,4 +47,4 @@ per house. `PLANET_RADIUS` must match in `make_models.py` and `src/planet.ts`.
 - `src/planet.ts`: sphere helpers (ground height by raycast, placement, tangent frames)
 - `src/hud.ts`: DOM overlay, toasts, shop menu, fade transitions
 - `src/audio.ts`: synthesised music, ambience (wind, fire, sleigh bells) and sound effects
-- `src/touch.ts`: on-screen joystick and buttons for touch devices
+- `src/touch.ts`: on-screen joystick and tap-the-prompt actions for touch devices

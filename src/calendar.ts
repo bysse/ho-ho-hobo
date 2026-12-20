@@ -1,16 +1,13 @@
-/** The game runs through December: day 1 is Dec 1 and Christmas is day 25. */
-export interface CalendarDay {
-  date: string;
-  countdown: string;
+/** The game runs through December: day 1 is Dec 1 and Christmas is day 25. Players only ever see the countdown. */
+export function countdown(day: number): string {
+  const left = 25 - day;
+  if (left > 1) return `${left} days until Christmas`;
+  if (left === 1) return "Christmas Eve!";
+  if (left === 0) return "Merry Christmas!";
+  return "After Christmas";
 }
 
-export function calendar(day: number): CalendarDay {
-  const date = day <= 31 ? `Dec ${day}` : `Jan ${day - 31}`;
-  const left = 25 - day;
-  let countdown: string;
-  if (left > 1) countdown = `${left} days until Christmas`;
-  else if (left === 1) countdown = "Christmas Eve!";
-  else if (left === 0) countdown = "Merry Christmas!";
-  else countdown = "After Christmas";
-  return { date, countdown };
+/** The countdown shows each morning (and all of Christmas Eve onwards); the rest of the day it's just the clock. */
+export function showCountdown(day: number, hours: number): boolean {
+  return day >= 24 || (hours >= 4 && hours < 10);
 }

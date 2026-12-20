@@ -1,4 +1,3 @@
-import type { CalendarDay } from "./calendar";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -35,21 +34,43 @@ export class Hud {
     el.classList.toggle("low", value < lowBelow);
   }
 
-  setInfo(day: CalendarDay, hours: number, coins: number, sticks: number, maxSticks: number, fuel: number): void {
+  setInfo(hours: number, countdown: string | null, coins: number, sticks: number, maxSticks: number): void {
     const h = Math.floor(hours);
     const m = Math.floor((hours - h) * 60 / 10) * 10;
-    $("date").textContent = `📅 ${day.date} · ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-    $("countdown").textContent = day.countdown;
+    const night = hours < 6.5 || hours >= 18;
+    $("date").textContent = `${night ? "🌙" : "☀️"} ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    if (countdown) $("countdown").textContent = `🎄 ${countdown}`;
+    $("calendar").classList.toggle("morning", !!countdown);
     $("coins").textContent = `🪙 ${coins}`;
     $("sticks").textContent = `🪵 ${sticks}/${maxSticks}`;
-    $("fuel").textContent = fuel > 0 ? `🔥 Fire ${Math.ceil(fuel)}%` : "🔥 Fire is out";
+  }
+
+  /** Firewood left, floating over the campfire; `at` is in screen pixels, or null when the fire is off screen or far away. */
+  setFireLabel(at: { x: number; y: number } | null, fuel: number): void {
+    const el = $("fire-label");
+    el.classList.toggle("hidden", !at);
+    if (!at) return;
+    el.style.left = `${at.x}px`;
+    el.style.top = `${at.y}px`;
+    // Never sit under the action prompt: if they overlap, the label steps aside.
+    if (!this.prompt.classList.contains("hidden")) {
+      const a = el.getBoundingClientRect();
+      const b = this.prompt.getBoundingClientRect();
+      if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) el.classList.add("hidden");
+    }
+    el.classList.toggle("low", fuel < 35);
+    const text = fuel > 0 ? `🔥 ${Math.ceil(fuel)}%` : "🔥 Out";
+    if (el.dataset.text !== text) {
+      el.dataset.text = text;
+      el.innerHTML = `<span>${text}</span><div class="fbar"><div style="width:${Math.max(0, Math.min(100, fuel))}%"></div></div>`;
+    }
   }
 
   setPrompt(text: string | null): void {
     if (text === this.lastPrompt) return;
     this.lastPrompt = text ?? "";
     this.prompt.classList.toggle("hidden", !text);
-    if (text) this.prompt.innerHTML = document.body.classList.contains("touch") ? esc(text) : `<kbd>E</kbd>${esc(text)}`;
+    if (text) this.prompt.innerHTML = document.body.classList.contains("touch") ? `<kbd>👆</kbd>${esc(text)}` : `<kbd>E</kbd>${esc(text)}`;
   }
 
   setMissions(cards: MissionCard[]): void {

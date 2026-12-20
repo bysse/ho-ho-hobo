@@ -1,6 +1,6 @@
 /**
  * On-screen controls for touch devices: a floating joystick anywhere on the left half
- * (up/down = walk, left/right = turn), plus action and run buttons on the right.
+ * (up/down = walk, left/right = turn; push past the ring to run), and tap the action prompt to act.
  */
 export class TouchControls {
   throttle = 0;
@@ -43,6 +43,7 @@ export class TouchControls {
       if (e.pointerId !== this.stickId) return;
       this.stickId = null;
       this.throttle = this.turn = 0;
+      this.run = false;
       this.base.classList.remove("on");
       this.knob.style.transform = "translate(-50%, -50%)";
     };
@@ -71,24 +72,11 @@ export class TouchControls {
     lookZone.addEventListener("pointerup", endLook);
     lookZone.addEventListener("pointercancel", endLook);
 
-    const action = document.getElementById("btn-action")!;
-    action.addEventListener("pointerdown", (e) => {
+    // No buttons: the action prompt itself is the button.
+    document.getElementById("prompt")!.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       onAction();
     });
-    const run = document.getElementById("btn-run")!;
-    run.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      this.run = true;
-      run.classList.add("held");
-    });
-    const stopRun = () => {
-      this.run = false;
-      run.classList.remove("held");
-    };
-    run.addEventListener("pointerup", stopRun);
-    run.addEventListener("pointercancel", stopRun);
-    run.addEventListener("pointerleave", stopRun);
   }
 
   /** Camera drag since the last call, in pixels. */
@@ -107,6 +95,9 @@ export class TouchControls {
     let dx = x - this.ox;
     let dy = y - this.oy;
     const len = Math.hypot(dx, dy);
+    // Dragging well past the ring breaks into a run.
+    this.run = len > max * 1.35;
+    this.base.classList.toggle("running", this.run);
     if (len > max) {
       dx *= max / len;
       dy *= max / len;
