@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { model } from "./assets";
 import type { MissionCard } from "./hud";
+import type { Kid, Kids } from "./kids";
 import { PLANET_RADIUS, Planet } from "./planet";
 import type { House, World } from "./world";
 import { near } from "./world";
@@ -16,14 +17,20 @@ interface Favour {
   spot: THREE.Vector3;
   objects: THREE.Object3D[];
   reward: number;
+  /** The children waiting for (and helping with) a snowman. */
+  kids: Kid[];
+  /** The snowman going up: grows over BUILD_TIME, then the kids celebrate and the family pays. */
+  build?: { obj: THREE.Object3D; t: number };
 }
+
+const BUILD_TIME = 5;
 
 /** What a favour can do to the game when it pays out or costs effort. */
 export interface FavourHost {
   pay(coins: number, text: string, extra?: { hunger?: number; warmth?: number }): void;
   say(text: string): void;
-  /** A short timed activity behind a fade; `during` runs while the screen is dark. */
-  busyFade(text: string, during: () => void): void;
+  /** Santa works in place for a few seconds (no moving), with a line over his head. */
+  perform(seconds: number, text: string, facing: THREE.Vector3): void;
   collider(pos: THREE.Vector3, radius: number, add: boolean): void;
 }
 
@@ -39,7 +46,7 @@ const ICONS: Record<Kind, string> = { mitten: "🧤", cat: "🐈", snowman: "⛄
 const ASKS: Record<Kind, (family: string) => string> = {
   mitten: (f) => `${f}: "I lost my mitten somewhere around the house! Could you look?"`,
   cat: (f) => `${f}: "Our cat is stuck up the big tree out back! Please help!"`,
-  snowman: (f) => `${f}: "Will you help the kids build a snowman, Mr. Claus?"`,
+  snowman: (f) => `${f}: "The kids are building a snowman out back. Will you help, Mr. Claus?"`,
 };
 
 /**
@@ -55,6 +62,7 @@ export class Favours {
     private readonly planet: Planet,
     private readonly scene: THREE.Scene,
     private readonly host: FavourHost,
+    private readonly kids: Kids,
   ) {}
 
   /** Post the day's favours (once per day; unfinished ones from yesterday are cleared). */
@@ -70,7 +78,7 @@ export class Favours {
     for (let i = 0; i < count; i++) {
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       const house = houses[i];
-      this.list.push({ kind, house, stage: "ask", spot: new THREE.Vector3(), objects: [], reward: kind === "cat" ? 10 : kind === "mitten" ? 8 : 7 });
+      this.list.push({ kind, house, stage: "ask", spot: new THREE.Vector3(), objects: [], kids: [], reward: kind === "cat" ? 10 : kind === "mitten" ? 8 : 9 });
     }
   }
 
@@ -88,7 +96,7 @@ export class Favours {
       } else if (f.stage === "do") {
         if (f.kind === "mitten") out.push({ pos: f.spot, radius: 1.4, label: "Pick up the lost mitten", run: () => this.advance(f) });
         if (f.kind === "cat") out.push({ pos: f.spot, radius: 2.2, label: "Coax the cat down: \"Here, kitty kitty…\"", run: () => this.advance(f) });
-        if (f.kind === "snowman") out.push({ pos: f.spot, radius: 2.0, label: "Help the kids build a snowman", run: () => this.advance(f) });
+        if (f.kind === "snowman" && !f.build) out.push({ pos: f.spot, radius: 2.6, label: "Help the kids build a snowman", run: () => this.advance(f) });
       } else {
         out.push({ pos: h.door, radius: 1.8, label: f.kind === "mitten" ? `Return the mitten to ${h.family}` : `Bring the cat home to ${h.family}`, run: () => this.finish(f) });
       }
@@ -143,6 +151,12 @@ export class Favours {
       this.host.collider(tree.position, 0.75, true);
     } else {
       f.spot.copy(dir).multiplyScalar(this.planet.radiusAt(dir));
+      // Three kids already out in the snow, waiting for help.
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + 0.5;
+        const kid = this.kids.spawn(near(dir, Math.cos(a) * 1.5, Math.sin(a) * 1.5).multiplyScalar(PLANET_RADIUS), f.spot);
+        f.kids.push(kid);
+      }
     }
     f.stage = "do";
   }
@@ -158,15 +172,41 @@ export class Favours {
       f.stage = "back";
       this.host.say("The cat leaps down into your arms. Purrr…");
     } else {
-      this.host.busyFade("Rolling snowballs with the kids…", () => {
-        const s = model("snowman");
-        const dir = f.spot.clone().normalize();
-        this.planet.place(s, dir, { facing: f.house.door });
-        this.scene.add(s);
-        this.host.collider(s.position, 0.45, true);
-      });
+      // Build it right there with them: the snowman grows while everyone pitches in.
+      const s = model("snowman");
+      this.planet.place(s, f.spot.clone().normalize(), { facing: f.house.door });
+      s.scale.setScalar(0.01);
+      this.scene.add(s);
+      f.build = { obj: s, t: 0 };
+      this.host.perform(BUILD_TIME, "Big ball for the bottom… ho ho!", f.spot);
+      for (const k of f.kids) this.kids.act(k, "cheer", BUILD_TIME, f.spot);
+    }
+  }
+
+  /** Kids wave when Santa comes over; a snowman under construction grows, then pays out. */
+  update(dt: number, santa: THREE.Vector3): void {
+    for (const f of this.list) {
+      if (f.kind !== "snowman" || f.stage !== "do") continue;
+      if (!f.build) {
+        if (santa.distanceTo(f.spot) < 9) for (const k of f.kids) if (k.mood === "idle") this.kids.act(k, "wave", 1.5 + Math.random(), santa);
+        continue;
+      }
+      const b = f.build;
+      b.t += dt / BUILD_TIME;
+      // Three lumps, like three balls stacking up.
+      const k = Math.min(3, b.t * 3);
+      const lump = Math.floor(k);
+      const grow = 1 - Math.pow(1 - Math.min(1, (k - lump) * 1.6), 3);
+      b.obj.scale.setScalar(Math.max(0.01, Math.min(1, (lump + grow) / 3)));
+      if (b.t < 1) continue;
+      b.obj.scale.setScalar(1);
+      this.host.collider(b.obj.position, 0.45, true);
       this.list = this.list.filter((x) => x !== f);
-      this.host.pay(f.reward, `The kids cheer! ${f.house.family} pay 🪙 ${f.reward} and hand you a hot cocoa ☕`, { warmth: 25 });
+      for (const k of f.kids) {
+        this.kids.act(k, "cheer", 3, f.spot);
+        setTimeout(() => this.kids.leave(k, f.house.door), 3000 + Math.random() * 1500);
+      }
+      this.host.pay(f.reward, `"Best snowman EVER!" ${f.house.family} pay 🪙 ${f.reward} and hand you a hot cocoa ☕`, { warmth: 25 });
     }
   }
 
@@ -186,6 +226,8 @@ export class Favours {
     if (f.kind === "cat" && f.objects[0] && f.stage !== "ask") this.host.collider(f.objects[0].position, 0.75, false);
     for (const o of f.objects) this.scene.remove(o);
     f.objects = [];
+    for (const k of f.kids) this.kids.remove(k);
+    f.kids = [];
   }
 
   /** A spot `range` units from a house, clear of anything solid. */

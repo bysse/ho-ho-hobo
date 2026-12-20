@@ -28,7 +28,9 @@ export class Player {
   readonly body: THREE.Object3D;
   private readonly carried: THREE.Group;
   /** Activity pose: sitting on a bench to beg, or singing at a door. */
-  pose: "none" | "sit" | "sing" | "dig" = "none";
+  pose: "none" | "sit" | "sing" | "dig" | "grotto" = "none";
+  /** Waving one hand (answering a child on the bench). */
+  waving = false;
   private readonly cup: THREE.Group;
   private girth = 1;
   /** Direction of travel (tangent); on foot it can differ briefly from where he faces. */
@@ -211,10 +213,10 @@ export class Player {
     const moving = Math.min(Math.abs(this.speed) / 3, 1);
     this.phase += dt * (4 + Math.abs(this.speed) * 2.2);
     const t = this.time;
-    const sitting = this.pose === "sit";
+    const sitting = this.pose === "sit" || this.pose === "grotto";
     if (this.sleigh) this.sleigh.visible = !sitting;
     if (this.reindeer) this.reindeer.visible = !sitting;
-    this.cup.visible = sitting;
+    this.cup.visible = this.pose === "sit";
     this.head.rotation.y = 0;
     this.santa.rotation.x = 0;
 
@@ -233,6 +235,13 @@ export class Player {
       this.armL.rotation.set(-0.35, 0, 0);
       this.armR.rotation.set(-1.0 + Math.sin(t * 1.7) * 0.06, 0, 0);
       this.head.rotation.y = Math.sin(t * 0.5) * 0.45;
+      if (this.pose === "grotto") {
+        // Hands on knees, jolly; one hand up to wave when a child has made a wish.
+        this.armL.rotation.set(-0.9, 0, 0.1);
+        this.armR.rotation.set(this.waving ? -2.6 : -0.9, 0, this.waving ? -0.3 + Math.sin(t * 8) * 0.35 : -0.1);
+        this.head.rotation.y = Math.sin(t * 0.7) * 0.2;
+        this.santa.position.y += Math.abs(Math.sin(t * 2.5)) * 0.015;
+      }
     } else if (this.sleigh) {
       // Riding: legs forward, hands on knees, gentle sway with the ride.
       this.santa.position.set(0, 0.12, -0.3);

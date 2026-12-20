@@ -4,6 +4,7 @@ import { countdown, showCountdown } from "./calendar";
 import { Hud, MissionCard, ShopEntry, ShopMenu } from "./hud";
 import { Flashback } from "./flashback";
 import { Favours } from "./favours";
+import { Kids, type Kid } from "./kids";
 import { Finale } from "./finale";
 import { Minimap } from "./minimap";
 import { Intro, STAND_POS } from "./intro";
@@ -179,7 +180,11 @@ interface Delivery {
 type Activity =
   | { kind: "sing"; house: House; until: number; title: string }
   | { kind: "beg"; bench: Spot; nextRoll: number; earned: number }
-  | { kind: "rummage"; until: number; find: Find; choosing: boolean };
+  | { kind: "rummage"; until: number; find: Find; choosing: boolean }
+  /** Full suit only: children queue up at the bench to tell Santa their wishes. */
+  | { kind: "wishes"; bench: Spot; nextKid: number; earned: number; kid: Kid | null; from: THREE.Vector3; stage: "coming" | "wish" | "reply"; stageUntil: number; wish: string }
+  /** Busy with his hands for a moment (building a snowman). */
+  | { kind: "perform"; until: number; text: string };
 
 const SING_LINES: Record<string, string> = {
   "Jingle Bells": "♪ Jingle bells, jingle bells… ♪",
@@ -196,6 +201,21 @@ const BEG_LINES = [
   "\"Here you go, old timer.\"",
   "A snowman-shaped coin! Still counts.",
 ];
+const WISHES = [
+  "A pony! A real one!",
+  "A sled that goes REALLY fast.",
+  "Can my brother be a cat?",
+  "A dinosaur. Just a small one.",
+  "Snow that tastes like ice cream!",
+  "A telescope, to see your workshop!",
+  "A drum kit. Mum said ask you.",
+  "That you get your sleigh back!",
+  "A puppy that never grows up.",
+  "Socks. …Just kidding! A robot!",
+];
+
+const SANTA_REPLIES = ["Ho ho ho! I'll see what I can do.", "Have you been good this year?", "Ho ho! Write it down for the elves!", "Ooh, a fine wish!"];
+
 const BEG_SNARKS = ["An elf walks by: \"Get a job, Claus!\"", "A reindeer stares at you. Awkward.", "\"Aren't you… no, can't be.\""];
 
 interface Action {
@@ -241,6 +261,10 @@ export class Game {
   private sayUntil = 0;
   private readonly findCard = document.getElementById("find")!;
   private readonly bubble = document.getElementById("bubble")!;
+  private readonly kidBubble = document.getElementById("kid-bubble")!;
+  private readonly kids: Kids;
+  /** Kids who ran out to dance to a carol, sent home when the song ends. */
+  private carolKids: Kid[] = [];
   private flashback: Flashback | null = null;
   private readonly mainScene: THREE.Scene;
 
@@ -256,6 +280,7 @@ export class Game {
     scene.add(player.root);
 
     this.minimap = new Minimap(document.getElementById("minimap") as HTMLCanvasElement, world);
+    this.kids = new Kids(planet, scene);
     this.favours = new Favours(world, planet, scene, {
       pay: (coins, text, extra) => {
         this.s.coins += coins;
@@ -267,14 +292,11 @@ export class Game {
         this.save();
       },
       say: (text) => this.hud.toast(text),
-      busyFade: (text, during) => {
-        if (this.busy) return;
-        this.busy = true;
-        void this.hud.fade(text, () => {
-          during();
-          this.s.hours += 1;
-          this.s.warmth = clamp(this.s.warmth - 15);
-        }, 900).then(() => (this.busy = false));
+      perform: (seconds, text, facing) => {
+        this.stopActivity();
+        this.player.placeAt(this.player.pos, facing.clone().sub(this.player.pos));
+        this.player.pose = "dig";
+        this.activity = { kind: "perform", until: this.elapsed + seconds, text };
       },
       collider: (pos, radius, add) => {
         if (add) this.world.colliders.push({ pos: pos.clone(), radius });
@@ -283,7 +305,7 @@ export class Game {
           if (i >= 0) this.world.colliders.splice(i, 1);
         }
       },
-    });
+    }, this.kids);
     world.folk.onStep = (pos) => this.audio.folkStep(1 - this.player.pos.distanceTo(pos) / 12);
 
     this.beacon = new THREE.Mesh(
@@ -380,6 +402,16 @@ export class Game {
   /** Wearing something on the legs and something on the body: decent enough to work. */
   private get dressed(): boolean {
     return (this.owns("pants") || this.owns("sack")) && (this.owns("coat") || this.owns("poncho"));
+  }
+
+  /** Boots, trousers, coat and hat: he looks like Santa again, and the kids notice. */
+  private get fullSuit(): boolean {
+    return (["boots", "pants", "coat", "hat"] as const).every((id) => this.owns(id));
+  }
+
+  /** Children are out in daylight, and not in a blizzard. */
+  private get kidsAbout(): boolean {
+    return this.sky.night < 0.55 && this.storm < 0.4;
   }
 
   private get covered(): boolean {
@@ -533,7 +565,7 @@ export class Game {
       const move = this.camFwd.clone().multiplyScalar(forward).addScaledVector(right, strafe);
       if (move.lengthSq() > 1) move.normalize();
       let moving = move.lengthSq() > 0.0025;
-      if (moving && this.activity?.kind === "beg") this.stopActivity();
+      if (moving && (this.activity?.kind === "beg" || this.activity?.kind === "wishes")) this.stopActivity();
       if (moving && this.activity?.kind === "rummage" && this.activity.choosing) this.chooseFind(false); // walking off leaves it
       if (this.activity) moving = false; // singing: stay put until the song is done
       const runKey = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.touch.run;
@@ -581,6 +613,8 @@ export class Game {
     this.sky.update(dt, this.s.hours, this.player.pos, this.camera);
     // Nobody strolls about at night or in a blizzard.
     this.world.folk.update(dt, this.storm > 0.4 ? 1 : this.sky.night);
+    this.kids.update(dt);
+    if (this.started) this.favours.update(dt, this.player.pos);
     if (!this.intro && !this.flashback && !this.finale) this.placeCamera(1 - Math.exp(-dt * 14));
     if (this.started) {
       this.updateInteraction();
@@ -717,7 +751,10 @@ export class Game {
     if (s.cans > 0) {
       list.push({ pos: w.recycler.pos, radius: 2.0, label: `Recycle ${s.cans} can${s.cans > 1 ? "s" : ""} for 🪙 ${s.cans}`, run: () => this.recycle() });
     }
-    for (const bench of w.benches) list.push({ pos: bench.pos, radius: 1.8, label: "Sit down and beg for coins", run: () => this.startBegging(bench) });
+    for (const bench of w.benches) {
+      if (this.fullSuit) list.push({ pos: bench.pos, radius: 1.8, label: "🎅 Sit down and hear children's wishes", run: () => this.startWishes(bench) });
+      else list.push({ pos: bench.pos, radius: 1.8, label: "Sit down and beg for coins", run: () => this.startBegging(bench) });
+    }
     if (!this.christmasEve) list.push(...this.favours.actions());
     for (const house of w.houses) {
       if (house.sungDay === s.day || this.delivery?.house === house || this.favours.asking(house)) continue;
@@ -763,6 +800,9 @@ export class Game {
     if (act?.kind === "beg") {
       const nobody = this.sky.night > 0.55 ? " · nobody's about at night" : "";
       best = { pos: this.player.pos, radius: 1, label: `Begging… 🪙 ${act.earned} so far${nobody} (E to get up)`, run: () => this.stopActivity() };
+    } else if (act?.kind === "wishes") {
+      const nobody = this.kidsAbout ? "" : " · the kids are home now";
+      best = { pos: this.player.pos, radius: 1, label: `Hearing wishes… 🪙 ${act.earned}${nobody} (E to get up)`, run: () => this.stopActivity() };
     } else if (act) {
       best = null; // singing or rummaging: the bubble or find card over Santa's head says it all
     } else if (!this.busy && !this.shopMenu.isOpen) {
@@ -826,10 +866,77 @@ export class Game {
     this.hud.toast("You hold out your cup and look hopeful…");
   }
 
+  private startWishes(bench: Spot): void {
+    const seat = bench.obj.localToWorld(new THREE.Vector3(0, 0, 0.1));
+    const facing = bench.obj.localToWorld(new THREE.Vector3(0, 0, 2)).sub(seat);
+    this.player.placeAt(seat, facing);
+    this.player.pose = "grotto";
+    this.activity = { kind: "wishes", bench, nextKid: this.elapsed + 1.5, earned: 0, kid: null, from: new THREE.Vector3(), stage: "coming", stageUntil: 0, wish: "" };
+    this.hud.toast(this.kidsAbout ? "Santa's open for wishes! Ho ho ho!" : "Ho ho… hmm. The kids are all in bed.");
+  }
+
+  /** The next child in the queue: walks up, makes a wish, Santa answers, a parent tips. */
+  private updateWishes(act: Extract<Activity, { kind: "wishes" }>): void {
+    const santa = this.player.pos;
+    if (!act.kid) {
+      if (this.elapsed < act.nextKid || !this.kidsAbout) return;
+      const out = act.bench.obj.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 10, 0, 7 + Math.random() * 3));
+      act.from.copy(out);
+      const kid = this.kids.spawn(out, santa);
+      act.kid = kid;
+      act.stage = "coming";
+      const spot = act.bench.obj.localToWorld(new THREE.Vector3(0, 0, 1.05));
+      this.kids.walkTo(kid, spot, () => {
+        if (act !== this.activity) return;
+        kid.lookAt = santa.clone();
+        this.kids.act(kid, "wave", 0.8, santa);
+        act.stage = "wish";
+        act.wish = WISHES[Math.floor(Math.random() * WISHES.length)];
+        act.stageUntil = this.elapsed + 2.8;
+        this.audio.elfVoice(true);
+      });
+      return;
+    }
+    const kid = act.kid;
+    if (act.stage === "wish") {
+      this.kidBubble.textContent = `"${act.wish}"`;
+      this.kidBubble.classList.remove("hidden");
+      this.placeOver(this.kidBubble, kid.limbs.head, 0.6);
+      if (this.elapsed < act.stageUntil) return;
+      this.kidBubble.classList.add("hidden");
+      act.stage = "reply";
+      act.stageUntil = this.elapsed + 2.4;
+      this.player.waving = true;
+      this.say(SANTA_REPLIES[Math.floor(Math.random() * SANTA_REPLIES.length)], 2.2);
+      if (Math.random() < 0.25) this.audio.voice("merry", 0.8);
+    } else if (act.stage === "reply" && this.elapsed >= act.stageUntil) {
+      this.player.waving = false;
+      const c = 2 + Math.floor(Math.random() * 3);
+      this.s.coins += c;
+      act.earned += c;
+      this.audio.coin();
+      this.hud.bump("coins");
+      this.hud.toast(`A grateful parent slips you 🪙 ${c}`, "good");
+      this.kids.act(kid, "cheer", 1.2, santa);
+      setTimeout(() => this.kids.leave(kid, act.from), 1200);
+      act.kid = null;
+      act.nextKid = this.elapsed + 4 + Math.random() * 4;
+    }
+  }
+
   private startSinging(house: House): void {
     const towardHouse = house.obj.position.clone().sub(house.door);
     this.player.placeAt(house.door, towardHouse);
     this.player.pose = "sing";
+    // The real Santa at the door? The kids come running out to dance.
+    if (this.fullSuit && this.kidsAbout) {
+      const side = new THREE.Vector3().crossVectors(towardHouse, house.door.clone().normalize()).normalize();
+      for (const k of [-1, 1]) {
+        const kid = this.kids.spawn(house.door.clone().addScaledVector(towardHouse.clone().normalize(), 0.6), house.door);
+        this.carolKids.push(kid);
+        this.kids.walkTo(kid, house.door.clone().addScaledVector(side, k * 1.3).addScaledVector(towardHouse.clone().normalize(), -0.9), () => this.kids.act(kid, "cheer", 30, this.player.pos));
+      }
+    }
     const { title, seconds } = this.audio.singPhrase();
     this.activity = { kind: "sing", house, until: this.elapsed + seconds + 0.4, title };
   }
@@ -841,9 +948,23 @@ export class Game {
     this.player.pose = "none";
     this.bubble.classList.add("hidden");
     this.findCard.classList.add("hidden");
-    if (act.kind === "beg") {
+    this.kidBubble.classList.add("hidden");
+    this.player.waving = false;
+    if (act.kind === "beg" || act.kind === "wishes") {
       this.player.placeAt(act.bench.pos, act.bench.obj.localToWorld(new THREE.Vector3(0, 0, 3)).sub(act.bench.pos));
       if (act.earned) this.save();
+    }
+    if (act.kind === "wishes" && act.kid) {
+      const kid = act.kid;
+      this.kids.act(kid, "idle", 0);
+      this.kids.leave(kid, act.from);
+    }
+    if (act.kind === "sing") {
+      for (const kid of this.carolKids) {
+        this.kids.act(kid, "wave", 1.5, this.player.pos);
+        setTimeout(() => this.kids.leave(kid, act.house.obj.position), 1500);
+      }
+      this.carolKids = [];
     }
   }
 
@@ -857,6 +978,14 @@ export class Game {
           this.bubble.classList.add("hidden");
         }
       }
+      return;
+    }
+    if (act.kind === "wishes") return this.updateWishes(act);
+    if (act.kind === "perform") {
+      this.bubble.textContent = act.text;
+      this.bubble.classList.remove("hidden");
+      this.placeOverHead(this.bubble);
+      if (this.elapsed >= act.until) this.stopActivity();
       return;
     }
     if (act.kind === "rummage") {
@@ -911,6 +1040,7 @@ export class Game {
     if (this.elapsed < act.until) return;
     const house = act.house;
     house.sungDay = this.s.day;
+    const kidsDanced = this.carolKids.length > 0;
     this.stopActivity();
     if (!this.covered && Math.random() < 0.5) {
       this.audio.slam();
@@ -918,10 +1048,13 @@ export class Game {
       return;
     }
     const evening = this.s.hours >= 16 && this.s.hours < 21;
-    const c = 1 + Math.floor(Math.random() * 3) + (this.owns("hat") ? 1 : 0) + (evening ? 1 : 0);
+    const c = 1 + Math.floor(Math.random() * 3) + (this.owns("hat") ? 1 : 0) + (evening ? 1 : 0) + (kidsDanced ? 3 : 0);
     this.s.coins += c;
     this.audio.coin();
-    if (Math.random() < 0.3) {
+    if (kidsDanced) {
+      this.s.hunger = clamp(this.s.hunger + 15);
+      this.hud.toast(`The kids won't stop dancing! ${house.family} give 🪙 ${c} and a cookie 🍪`, "good");
+    } else if (Math.random() < 0.3) {
       this.s.hunger = clamp(this.s.hunger + 15);
       this.hud.toast(`${house.family} loved it! +🪙 ${c} and a cookie 🍪`, "good");
     } else {
@@ -1051,7 +1184,11 @@ export class Game {
   }
 
   private placeOverHead(el: HTMLElement): void {
-    const head = this.player.head.localToWorld(new THREE.Vector3(0, 0.8, 0)).project(this.camera);
+    this.placeOver(el, this.player.head, 0.8);
+  }
+
+  private placeOver(el: HTMLElement, obj: THREE.Object3D, lift: number): void {
+    const head = obj.localToWorld(new THREE.Vector3(0, lift, 0)).project(this.camera);
     el.style.left = `${(head.x * 0.5 + 0.5) * innerWidth}px`;
     el.style.top = `${(-head.y * 0.5 + 0.5) * innerHeight}px`;
   }
@@ -1087,6 +1224,10 @@ export class Game {
         this.win();
       } else {
         this.hud.toast(isJunk(it) ? `Bought: ${it.name}` : `Got your ${it.name} back!`, "good");
+        if (this.fullSuit && ["boots", "pants", "coat", "hat"].includes(it.id)) {
+          setTimeout(() => this.hud.toast("You look like Santa again! The kids will want to meet you: try a bench, or a carol.", "good"), 1200);
+          this.audio.voice("hohoho");
+        }
       }
     });
   }
