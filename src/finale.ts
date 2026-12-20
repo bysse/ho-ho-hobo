@@ -77,7 +77,7 @@ export class Finale {
     this.caption.textContent = "Christmas Eve. Ho ho… GO!";
     this.caption.classList.remove("hidden");
     this.audio.playSong("Jingle Bells");
-    this.audio.hoho();
+    this.audio.voice("hohoho");
     // Opening shot: low and to the side of camp, watching the sleigh lift off.
     const up = camp.clone();
     const first = this.route[1].clone().sub(camp);
@@ -146,6 +146,7 @@ export class Finale {
         this.delivered++;
         this.landed.push(d.obj);
         this.audio.coin();
+        if (this.delivered % 4 === 0) this.audio.voice("merry", 0.8); // now and then, not on every roof
         this.glow.position.copy(d.to).addScaledVector(up, 1.5);
         this.glowUntil = t + 1.2;
         this.caption.textContent = `🎁 ${this.delivered} / ${this.total}: Merry Christmas, ${d.house.family}!`;

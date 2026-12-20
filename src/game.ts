@@ -421,7 +421,7 @@ export class Game {
     s.day = 25;
     s.hours = 9;
     this.save();
-    this.audio.hoho();
+    this.audio.voice("hohoho");
     const left = PAWN_ITEMS.filter((it) => !isJunk(it) && !this.owns(it.id)).length;
     await this.hud.fade(
       `🎄 Merry Christmas! 🎄<br><small>Santa delivered a present to all ${f.total} homes.<br>From a cardboard box to Christmas Eve, the hard way. Ho ho ho!${left ? "" : "<br>And everything is back where it belongs."}<br><br>Thanks for playing Ho Ho Hobo</small>`,
@@ -958,7 +958,7 @@ export class Game {
     this.s.coins += d.pay + tip;
     this.delivery = null;
     this.player.setCarrying(false);
-    this.audio.hoho();
+    this.audio.voice("merry");
     setTimeout(() => this.audio.coin(), 750);
     this.hud.toast(tip ? `Ho ho ho! +🪙 ${d.pay} and a 🪙 ${tip} tip for speed!` : `Delivered! +🪙 ${d.pay}`, "good");
     this.save();
@@ -1228,7 +1228,7 @@ export class Game {
     const stuff = PAWN_ITEMS.filter((it) => !isJunk(it));
     const got = stuff.filter((it) => this.owns(it.id));
     const missing = stuff.filter((it) => !this.owns(it.id));
-    this.audio.hoho();
+    this.audio.voice("hohoho");
     const w = this.s.weight;
     const belly = w >= ROUND_ENOUGH ? "And he's perfectly round. Ho ho ho!" : w >= 70 ? "The suit hangs a little loose this year." : "He's far too skinny… he'll fall right down the chimney!";
     const text = missing.length === 0
@@ -1242,7 +1242,7 @@ export class Game {
     this.busy = true;
     this.s.won = true;
     this.save();
-    this.audio.hoho();
+    this.audio.voice("hohoho");
     await this.hud.fade("🏠 You bought back your cabin! 🏠<br><small>Ho ho home! Thanks for playing.</small>", () => {});
     this.busy = false;
     this.hud.toast("Your cabin is next to the old campfire.", "good");

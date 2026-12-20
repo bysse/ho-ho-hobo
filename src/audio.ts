@@ -32,6 +32,8 @@ export interface AmbientState {
   storm: number;
 }
 
+export type VoiceLine = "hohoho" | "merry";
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -50,6 +52,9 @@ export class GameAudio {
   private night = 0;
   /** While Santa sings, the background music stays quiet. */
   private duckUntil = 0;
+  /** Recorded voice lines from public/sfx, loaded once the audio is unlocked. */
+  private readonly clips: Record<VoiceLine, AudioBuffer[]> = { hohoho: [], merry: [] };
+  private lastClip: AudioBuffer | null = null;
   /** Called with the title when a new song starts. */
   onSong?: (title: string) => void;
   private crackleAt = 0;
@@ -72,6 +77,7 @@ export class GameAudio {
     this.music = ctx.createGain();
     this.music.gain.value = 0.18;
     this.music.connect(this.master);
+    void this.loadClips(ctx);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -353,6 +359,50 @@ export class GameAudio {
   }
 
   /** Three jolly "ho"s: a falling sawtooth through vowel-ish formants. */
+  private async loadClips(ctx: AudioContext): Promise<void> {
+    const files: Record<VoiceLine, string[]> = {
+      hohoho: ["hohoho-01", "hohoho-02", "hohoho-03"],
+      merry: ["merry-christmas-01", "merry-christmas-02"],
+    };
+    for (const [line, names] of Object.entries(files) as Array<[VoiceLine, string[]]>) {
+      for (const name of names) {
+        try {
+          const res = await fetch(`${import.meta.env.BASE_URL}sfx/${name}.mp3`);
+          this.clips[line].push(await ctx.decodeAudioData(await res.arrayBuffer()));
+        } catch {
+          // A missing clip just falls back to the synthesised voice.
+        }
+      }
+    }
+  }
+
+  /**
+   * Santa's recorded voice: "hohoho" is "Ho ho ho, merry Christmas!", "merry" just "Merry Christmas!".
+   * Picks a different take than last time and ducks the music while he speaks.
+   */
+  voice(line: VoiceLine, volume = 1): void {
+    if (!this.ctx) return;
+    const takes = this.clips[line];
+    if (!takes.length) {
+      if (line === "hohoho") this.hoho();
+      return;
+    }
+    const pool = takes.length > 1 ? takes.filter((b) => b !== this.lastClip) : takes;
+    const buf = pool[Math.floor(Math.random() * pool.length)];
+    this.lastClip = buf;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = volume;
+    src.connect(g).connect(this.sfx);
+    src.start();
+    this.music.gain.cancelScheduledValues(ctx.currentTime);
+    this.music.gain.setTargetAtTime(0.06, ctx.currentTime, 0.1);
+    this.duckUntil = Math.max(this.duckUntil, this.time + buf.duration + 0.3);
+  }
+
+  /** Synthesised fallback for the recorded ho ho ho. */
   hoho(): void {
     if (!this.ctx) return;
     const ctx = this.ctx;
