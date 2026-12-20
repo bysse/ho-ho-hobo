@@ -3,6 +3,7 @@ import { GameAudio } from "./audio";
 import { calendar } from "./calendar";
 import { Hud, MissionCard, ShopEntry, ShopMenu } from "./hud";
 import { Flashback } from "./flashback";
+import { Finale } from "./finale";
 import { Intro, STAND_POS } from "./intro";
 import { Planet, basisQuat, surfaceDistance, toTangent } from "./planet";
 import { Player } from "./player";
@@ -118,6 +119,8 @@ interface SaveState {
   jobsDay: number;
   /** The first rummage always turns up paper bags. */
   foundBags: boolean;
+  /** Santa delivered Christmas on Christmas Eve. */
+  eve: boolean;
 }
 
 interface Mission extends MissionCard {
@@ -162,7 +165,7 @@ interface Action {
 }
 
 function freshState(): SaveState {
-  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false };
+  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false, eve: false };
 }
 
 export function hasSave(): boolean {
@@ -191,6 +194,7 @@ export class Game {
   private elapsed = 0;
   private current: Action | null = null;
   private intro: Intro | null = null;
+  private finale: Finale | null = null;
   private activity: Activity | null = null;
   private readonly bubble = document.getElementById("bubble")!;
   private flashback: Flashback | null = null;
@@ -319,6 +323,54 @@ export class Game {
     return this.owns("coat") || this.owns("poncho");
   }
 
+  /** What Santa still lacks to deliver Christmas (empty when ready). */
+  private christmasMissing(): string[] {
+    const missing: string[] = [];
+    if (!(["boots", "pants", "coat", "hat"] as const).every((id) => this.owns(id))) missing.push("the full suit");
+    if (!this.owns("sleigh")) missing.push("the sleigh");
+    if (!this.owns("reindeer")) missing.push("the reindeer");
+    if (this.s.weight < ROUND_ENOUGH) missing.push(`a round belly (${Math.round(this.s.weight)}/${ROUND_ENOUGH})`);
+    return missing;
+  }
+
+  private get christmasEve(): boolean {
+    return this.s.day === 24 && this.s.hours >= 17 && !this.s.eve;
+  }
+
+  private startFinale(): void {
+    if (this.busy) return;
+    this.busy = true;
+    this.stopActivity();
+    if (this.delivery) {
+      this.delivery = null;
+      this.player.setCarrying(false);
+    }
+    this.s.hours = Math.max(this.s.hours, 22);
+    this.finale = new Finale(this.player, this.world, this.camera, this.audio, this.mainScene);
+  }
+
+  private async endFinale(): Promise<void> {
+    const f = this.finale;
+    if (!f) return;
+    this.finale = null;
+    f.finish();
+    this.resetCamera();
+    const s = this.s;
+    s.eve = true;
+    s.christmas = true;
+    s.day = 25;
+    s.hours = 9;
+    this.save();
+    this.audio.hoho();
+    const left = PAWN_ITEMS.filter((it) => !isJunk(it) && !this.owns(it.id)).length;
+    await this.hud.fade(
+      `🎄 Merry Christmas! 🎄<br><small>Santa delivered a present to all ${f.total} homes.<br>From a cardboard box to Christmas Eve, the hard way. Ho ho ho!${left ? "" : "<br>And everything is back where it belongs."}<br><br>Thanks for playing Ho Ho Hobo</small>`,
+      () => {},
+      6500,
+    );
+    this.busy = false;
+  }
+
   private parcelsLeft(): number {
     if (this.s.jobsDay !== this.s.day) {
       this.s.jobsDay = this.s.day;
@@ -360,6 +412,10 @@ export class Game {
       this.keys.add(e.code);
       if (this.intro || this.flashback) {
         if (!e.repeat) this.endIntro();
+        return;
+      }
+      if (this.finale) {
+        if (e.code === "Escape" && !e.repeat) void this.endFinale();
         return;
       }
       if (!this.started || e.repeat) return;
@@ -432,6 +488,9 @@ export class Game {
       this.updateActivity();
       if (this.delivery) this.delivery.timeLeft -= dt;
       this.respawnThings();
+    } else if (this.finale) {
+      this.finale.update(dt);
+      if (this.finale.done) void this.endFinale();
     } else if (this.flashback) {
       this.flashback.update(dt);
       if (this.flashback.done) {
@@ -453,7 +512,7 @@ export class Game {
     });
     this.sky.update(dt, this.s.hours, this.player.pos, this.camera);
     this.world.folk.update(dt, this.sky.night);
-    if (!this.intro && !this.flashback) this.placeCamera(1 - Math.exp(-dt * 14));
+    if (!this.intro && !this.flashback && !this.finale) this.placeCamera(1 - Math.exp(-dt * 14));
     if (this.started) {
       this.updateInteraction();
       this.updateGuide();
@@ -552,10 +611,14 @@ export class Game {
     const s = this.s;
     const list: Action[] = [];
 
-    const sleepy = s.hours >= 19 || s.hours < 5 || s.energy < 35;
+    // No sleeping through Christmas Eve when Santa's ready to fly.
+    const eveReady = this.christmasEve && this.christmasMissing().length === 0;
+    const sleepy = (s.hours >= 19 || s.hours < 5 || s.energy < 35) && !eveReady;
     const bedLabel = sleepy ? (this.owns("bag") ? "Crawl into your sleeping bag" : "Sleep in your cardboard box") : "Not sleepy yet (after 19:00)";
     list.push(
-      sleepy
+      eveReady
+        ? { pos: w.bed.pos, radius: 1.8, label: "Not tonight! It's Christmas Eve. To the Gift Depot!" }
+        : sleepy
         ? { pos: w.bed.pos, radius: 1.8, label: bedLabel, run: () => this.sleep(false) }
         : { pos: w.bed.pos, radius: 1.8, label: "Fix up your shelter", run: () => this.openShelter() },
     );
@@ -581,7 +644,14 @@ export class Game {
       list.push({ pos: house.door, radius: 1.8, label: `Sing a carol for ${house.family}`, run: () => this.startSinging(house) });
     }
 
-    if (!this.delivery) {
+    if (this.christmasEve) {
+      const missing = this.christmasMissing();
+      list.push(
+        missing.length
+          ? { pos: w.depot.pos, radius: 2.4, label: `Christmas Eve! Still missing ${missing.join(", ")}` }
+          : { pos: w.depot.pos, radius: 2.4, label: "Load every present: deliver Christmas! 🎅", run: () => this.startFinale() },
+      );
+    } else if (!this.delivery) {
       const left = this.parcelsLeft();
       list.push(
         !this.dressed
@@ -1013,6 +1083,22 @@ export class Game {
       list.push({ icon: "🌙", title: "Bedtime", detail: this.owns("cabin") ? "Sleep in your cabin" : "Sleep in your box by the fire", kind: "warn", pos: bed });
     }
 
+    // The last days: what's still needed to deliver Christmas.
+    if (s.day >= 20 && !s.eve && s.day <= 24) {
+      const missing = this.christmasMissing();
+      list.push(
+        this.christmasEve && !missing.length
+          ? { icon: "🛷", title: "Deliver Christmas!", detail: "Load every present at the Gift Depot", kind: "warn", pos: w.depot.pos }
+          : {
+              icon: "🛷",
+              title: s.day === 24 ? "Christmas Eve!" : `Christmas Eve in ${24 - s.day} day${24 - s.day > 1 ? "s" : ""}`,
+              detail: missing.length ? `Still need: ${missing.join(", ")}` : "Ready! Go to the Gift Depot after 17:00 on Dec 24",
+              kind: "goal",
+              progress: 1 - missing.length / 4,
+            },
+      );
+    }
+
     // First things first: keep the fire alive, then find something for those frozen feet.
     const p = this.player.pos;
     const nearest = <T extends { pos: THREE.Vector3 }>(xs: T[]) =>
@@ -1049,7 +1135,9 @@ export class Game {
         pos: full || (!dressed && s.cans >= 6) ? w.recycler.pos : undefined,
       });
     }
-    if (!dressed && !this.delivery) {
+    if (this.christmasEve) {
+      // Christmas Eve: no more odd jobs, the big night is all that matters.
+    } else if (!dressed && !this.delivery) {
       const can = nearest(w.cans.filter((c) => c.obj.visible && p.distanceTo(c.pos) < 30));
       list.push({
         icon: "🪙",

@@ -100,6 +100,13 @@ export class Player {
     this.syncTransform();
   }
 
+  /** Animate the riding pose for a scripted flight (the finale moves `root` itself). */
+  flyFrame(dt: number): void {
+    this.time += dt;
+    this.speed = 8;
+    this.animate(dt);
+  }
+
   setCarrying(on: boolean): void {
     this.carried.visible = on;
   }

@@ -139,10 +139,19 @@ export class GameAudio {
   }
 
   /** Daytime rotates through the jolly carols; at night a lullaby comes in between. */
-  private startSong(at: number): void {
+  /** Cut to a particular carol right now (the finale wants Jingle Bells). */
+  playSong(title: string): void {
+    if (!this.ctx) return;
+    const i = SONGS.findIndex((x) => x.title === title);
+    if (i >= 0) this.startSong(this.ctx.currentTime + 0.1, i);
+  }
+
+  private startSong(at: number, force?: number): void {
     const lullaby = SONGS.findIndex((x) => x.lullaby);
     let next: number;
-    if (this.night > 0.6 && !this.song?.lullaby && lullaby >= 0) {
+    if (force !== undefined) {
+      next = force;
+    } else if (this.night > 0.6 && !this.song?.lullaby && lullaby >= 0) {
       next = lullaby;
     } else {
       next = this.songIndex;
