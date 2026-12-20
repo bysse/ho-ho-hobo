@@ -18,18 +18,65 @@ const STICK_FUEL = 30;
 const MAX_CANS = 12;
 const SAVE_KEY = "hohohobo.save.v2";
 
-type ItemId = "boots" | "pants" | "coat" | "hat" | "bag" | "sleigh" | "reindeer" | "cabin";
+type ItemId =
+  | "paper" | "sack" | "poncho" | "cosy"
+  | "lining" | "quilt" | "tarp" | "reflector"
+  | "boots" | "pants" | "coat" | "hat" | "bag" | "sleigh" | "reindeer" | "cabin";
 
-const PAWN_ITEMS: { id: ItemId; name: string; price: number; desc: string; needs?: ItemId }[] = [
-  { id: "boots", name: "Boots", price: 8, desc: "No more frozen toes. A little warmer." },
-  { id: "pants", name: "Trousers", price: 12, desc: "Much less breezy. Warmer." },
-  { id: "coat", name: "Red Coat", price: 25, desc: "The famous coat (patched). A lot warmer." },
-  { id: "hat", name: "Santa Hat", price: 15, desc: "Your iconic hat. Keeps your head warm." },
-  { id: "bag", name: "Sleeping Bag", price: 35, desc: "Sleep snug even if the campfire dies overnight." },
-  { id: "sleigh", name: "Sleigh", price: 80, desc: "Glide over the snow. Much faster than walking." },
-  { id: "reindeer", name: "Reindeer", price: 140, desc: "Your old friend pulls the sleigh: faster still, and deliveries pay 50% more.", needs: "sleigh" },
-  { id: "cabin", name: "Cozy Cabin", price: 250, desc: "Home sweet home. Buy it back to win!" },
+interface PawnItem {
+  id: ItemId;
+  name: string;
+  price: number;
+  desc: string;
+  needs?: ItemId;
+  /** A junk item that this real item replaces; the junk leaves the shop once you own this. */
+  replaces?: ItemId;
+}
+
+/**
+ * The buy-back ladder, in the order the goal card suggests it. Balance: about 1,250 coins in
+ * all, which at the daily parcel limit (see parcelsFor) plus odd jobs lands near Christmas Eve.
+ */
+const PAWN_ITEMS: PawnItem[] = [
+  { id: "paper", name: "🧻 Paper-Bag Boots", price: 3, desc: "Two grocery bags and some twine. Toes slightly less frozen." },
+  { id: "sack", name: "🧻 Potato-Sack Trousers", price: 8, desc: "Itchy, but they count as trousers. Barely." },
+  { id: "poncho", name: "🧻 Bin-Bag Poncho", price: 12, desc: "Keeps the wind off. Counts as a coat… if nobody looks closely." },
+  { id: "cosy", name: "🧻 Tea-Cosy Hat", price: 5, desc: "Knitted, stripy, has a spout hole. Warm ears!" },
+  { id: "boots", name: "Boots", price: 20, desc: "Your real boots. Warm, dry toes.", replaces: "paper" },
+  { id: "pants", name: "Trousers", price: 30, desc: "The red ones. Much less breezy.", replaces: "sack" },
+  { id: "coat", name: "Red Coat", price: 60, desc: "The famous coat (patched). Much warmer, and people tip a proper Santa.", replaces: "poncho" },
+  { id: "hat", name: "Santa Hat", price: 40, desc: "Your iconic hat. Warm, and carols pay more.", replaces: "cosy" },
+  { id: "bag", name: "Sleeping Bag", price: 80, desc: "Sleep snug even if the campfire dies overnight." },
+  { id: "sleigh", name: "Sleigh", price: 150, desc: "Glide over the snow. Much faster than walking." },
+  { id: "reindeer", name: "Reindeer", price: 260, desc: "Your old friend pulls the sleigh: faster still, and deliveries pay 50% more.", needs: "sleigh" },
+  { id: "cabin", name: "Cozy Cabin", price: 500, desc: "Home sweet home. No more cold nights. Buy it back to win!" },
 ];
+
+/**
+ * Fixing up the camp, from its own screen at the box. Every coin here is a coin not spent
+ * buying things back, but each one makes the cold nights cheaper.
+ */
+const SHELTER_ITEMS: PawnItem[] = [
+  { id: "lining", name: "Bubble-Wrap Lining", price: 10, desc: "Line the box walls. Cold nights cost less belly, and you wake warmer." },
+  { id: "reflector", name: "Tin-Foil Fire Reflector", price: 15, desc: "Bounces heat back to the box. The fire burns a third slower." },
+  { id: "quilt", name: "Patchwork Quilt", price: 25, desc: "A proper blanket. Even less belly lost at night." },
+  { id: "tarp", name: "Tarp Roof", price: 40, desc: "Keeps the snow out. The cosiest box in town." },
+];
+
+/** Junk stand-ins (paper bags, sacks…) are not Santa's own things. */
+function isJunk(it: PawnItem): boolean {
+  return PAWN_ITEMS.some((r) => r.replaces === it.id);
+}
+
+/** Parcels the Gift Depot has each day: few at first, a rush near Christmas. */
+function parcelsFor(day: number): number {
+  return Math.min(14, 3 + Math.floor(day / 2));
+}
+
+/** The food stand's Christmas menu opens on this day, for fattening up. */
+const FEAST_DAY = 15;
+/** Belly Santa needs on Christmas Eve to fill out the suit. */
+const ROUND_ENOUGH = 90;
 
 const FOOD_ITEMS = [
   { name: "Gingerbread Cookie", price: 3, desc: "+30 food", hunger: 30, warmth: 0, energy: 0 },
@@ -37,6 +84,8 @@ const FOOD_ITEMS = [
   { name: "Elf Espresso", price: 5, desc: "+35 energy", hunger: 0, warmth: 5, energy: 35 },
   { name: "Turnip Soup", price: 8, desc: "+60 food, +20 warmth, +10 energy", hunger: 60, warmth: 20, energy: 10 },
   { name: "Christmas Pudding", price: 10, desc: "+40 food, +10 warmth, and a rounder belly", hunger: 40, warmth: 10, energy: 0, weight: 6 },
+  { name: "🎄 Gingerbread House", price: 18, desc: "Eat the whole thing. +50 food, much rounder belly", hunger: 50, warmth: 0, energy: 10, weight: 9, feast: true },
+  { name: "🎄 Roast Goose", price: 30, desc: "With all the trimmings. +80 food, +25 warmth, MUCH rounder", hunger: 80, warmth: 25, energy: 10, weight: 15, feast: true },
 ];
 
 const BIN_LINES = [
@@ -64,6 +113,11 @@ interface SaveState {
   weight: number;
   /** Christmas morning has been celebrated (the calendar runs Dec 1 to 24). */
   christmas: boolean;
+  /** Parcels delivered on `jobsDay` (the depot has parcelsFor(day) a day). */
+  jobsDone: number;
+  jobsDay: number;
+  /** The first rummage always turns up paper bags. */
+  foundBags: boolean;
 }
 
 interface Mission extends MissionCard {
@@ -107,7 +161,7 @@ interface Action {
 }
 
 function freshState(): SaveState {
-  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0 };
+  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false };
 }
 
 export function hasSave(): boolean {
@@ -254,6 +308,23 @@ export class Game {
     localStorage.setItem(SAVE_KEY, JSON.stringify(this.s));
   }
 
+  /** Wearing something on the legs and something on the body: decent enough to work. */
+  private get dressed(): boolean {
+    return (this.owns("pants") || this.owns("sack")) && (this.owns("coat") || this.owns("poncho"));
+  }
+
+  private get covered(): boolean {
+    return this.owns("coat") || this.owns("poncho");
+  }
+
+  private parcelsLeft(): number {
+    if (this.s.jobsDay !== this.s.day) {
+      this.s.jobsDay = this.s.day;
+      this.s.jobsDone = 0;
+    }
+    return parcelsFor(this.s.day) - this.s.jobsDone;
+  }
+
   private owns(id: ItemId): boolean {
     return this.s.owned.includes(id);
   }
@@ -264,7 +335,15 @@ export class Game {
   }
 
   private applyOwned(): void {
-    this.player.setOutfit({ boots: this.owns("boots"), pants: this.owns("pants"), coat: this.owns("coat"), hat: this.owns("hat") });
+    this.player.setOutfit({
+      boots: this.owns("boots"), pants: this.owns("pants"), coat: this.owns("coat"), hat: this.owns("hat"),
+      paper: this.owns("paper"), sack: this.owns("sack"), poncho: this.owns("poncho"), cosy: this.owns("cosy"),
+    });
+    const box = this.world.bed.obj;
+    box.getObjectByName("Lining")!.visible = this.owns("lining");
+    box.getObjectByName("Quilt")!.visible = this.owns("quilt") && !this.owns("bag");
+    box.getObjectByName("Tarp")!.visible = this.owns("tarp");
+    this.world.fire.reflector.visible = this.owns("reflector");
     this.player.setWeight(this.s.weight);
     this.player.setSleigh(this.owns("sleigh"));
     this.player.setReindeer(this.owns("reindeer"));
@@ -391,7 +470,9 @@ export class Game {
     const s = this.s;
     const night = this.sky.night;
     // In just underpants the cold bites; every piece of clothing and a round belly help.
-    const clothes = 1.45 - (this.owns("boots") ? 0.12 : 0) - (this.owns("pants") ? 0.15 : 0) - (this.owns("coat") ? 0.3 : 0) - (this.owns("hat") ? 0.13 : 0);
+    // Each slot: the real thing, or junk that does about half as much.
+    const slot = (real: ItemId, junk: ItemId, warmth: number) => (this.owns(real) ? warmth : this.owns(junk) ? warmth * 0.5 : 0);
+    const clothes = 1.45 - slot("boots", "paper", 0.12) - slot("pants", "sack", 0.15) - slot("coat", "poncho", 0.3) - slot("hat", "cosy", 0.13);
     const skinny = 1 + (1 - s.weight / 100) * 0.5;
     const still = this.activity?.kind === "beg" ? 1.3 : 1; // sitting still on a cold bench
     let cold = (0.25 + 0.6 * night) * clothes * skinny * still;
@@ -400,7 +481,7 @@ export class Game {
     s.warmth = clamp(s.warmth - cold * dt);
     s.hunger = clamp(s.hunger - (running ? 0.34 : 0.16) * dt);
     s.energy = clamp(s.energy - (running ? 0.5 : 0.22) * dt);
-    s.fuel = clamp(s.fuel - 0.3 * dt);
+    s.fuel = clamp(s.fuel - (this.owns("reflector") ? 0.2 : 0.3) * dt);
     if (s.hunger < 15) this.setWeight(s.weight - 0.05 * dt);
 
     if (s.warmth <= 0) this.collapse("Santa froze stiff");
@@ -467,7 +548,11 @@ export class Game {
 
     const sleepy = s.hours >= 19 || s.hours < 5 || s.energy < 35;
     const bedLabel = sleepy ? (this.owns("bag") ? "Crawl into your sleeping bag" : "Sleep in your cardboard box") : "Not sleepy yet (after 19:00)";
-    list.push({ pos: w.bed.pos, radius: 1.8, label: bedLabel, run: sleepy ? () => this.sleep(false) : undefined });
+    list.push(
+      sleepy
+        ? { pos: w.bed.pos, radius: 1.8, label: bedLabel, run: () => this.sleep(false) }
+        : { pos: w.bed.pos, radius: 1.8, label: "Fix up your shelter", run: () => this.openShelter() },
+    );
     if (this.owns("cabin")) {
       list.push({ pos: w.cabin.pos, radius: 2.2, label: sleepy ? "Sleep in your cozy cabin" : "Your cabin (sleep after 19:00)", run: sleepy ? () => this.sleep(true) : undefined });
     }
@@ -491,11 +576,13 @@ export class Game {
     }
 
     if (!this.delivery) {
-      const dressed = this.owns("pants") && this.owns("coat");
+      const left = this.parcelsLeft();
       list.push(
-        dressed
-          ? { pos: w.depot.pos, radius: 2.4, label: "Pick up a delivery job", run: () => this.takeDelivery() }
-          : { pos: w.depot.pos, radius: 2.4, label: "\"Not in your underpants, mister!\" (need trousers + coat)" },
+        !this.dressed
+          ? { pos: w.depot.pos, radius: 2.4, label: "\"Not in your underpants, mister!\" (need trousers + a coat)" }
+          : left <= 0
+            ? { pos: w.depot.pos, radius: 2.4, label: "No parcels left today. Come back tomorrow!" }
+            : { pos: w.depot.pos, radius: 2.4, label: `Pick up a delivery job (${left} left today)`, run: () => this.takeDelivery() },
       );
     }
     if (this.delivery) {
@@ -605,7 +692,7 @@ export class Game {
       act.nextRoll = this.elapsed + 4;
       const daytime = this.s.hours >= 7 && this.s.hours < 19;
       // Folks pity a Santa in his underpants a bit more.
-      const chance = (daytime ? 0.3 : 0.08) * (this.owns("coat") ? 1 : 1.35);
+      const chance = (daytime ? 0.3 : 0.08) * (this.covered ? 1 : 1.35);
       const roll = Math.random();
       if (roll < chance) {
         const c = Math.random() < 0.15 ? 2 : 1;
@@ -628,7 +715,7 @@ export class Game {
     const house = act.house;
     house.sungDay = this.s.day;
     this.stopActivity();
-    if (!this.owns("coat") && Math.random() < 0.5) {
+    if (!this.covered && Math.random() < 0.5) {
       this.audio.slam();
       this.hud.toast(`${house.family}: "Eek! Put some clothes on!" *SLAM*`, "bad");
       return;
@@ -659,19 +746,21 @@ export class Game {
     const options = this.world.houses.filter((h) => surfaceDistance(h.pos, this.player.pos) > 12);
     const house = options[Math.floor(Math.random() * options.length)];
     const dist = surfaceDistance(house.pos, this.player.pos);
-    // Balance (planet radius 40): jobs run 12-125 units, paying ~6-20 coins.
-    let pay = Math.round(4 + dist * 0.13);
+    // Balance (planet radius 40): jobs run 12-125 units, paying ~4-15 coins.
+    let pay = Math.round(3 + dist * 0.1);
     if (this.owns("reindeer")) pay = Math.round(pay * 1.5);
     this.delivery = { house, pay, timeLeft: dist / 4.0 + 6 };
+    this.s.jobsDone++;
     this.player.setCarrying(true);
     this.audio.pickup();
-    this.hud.toast(`Deliver to ${house.family}: 🪙 ${pay}. Hurry for a tip!`);
+    this.hud.toast(`Deliver to ${house.family}: 🪙 ${pay}.${this.owns("coat") ? " Hurry for a tip!" : ""}`);
   }
 
   private deliver(): void {
     const d = this.delivery;
     if (!d) return;
-    const tip = d.timeLeft > 0 ? Math.max(1, Math.round(d.pay * 0.25)) : 0;
+    // Folks only tip a proper Santa, not one in a bin bag.
+    const tip = d.timeLeft > 0 && this.owns("coat") ? Math.max(1, Math.round(d.pay * 0.25)) : 0;
     this.s.coins += d.pay + tip;
     this.delivery = null;
     this.player.setCarrying(false);
@@ -683,6 +772,15 @@ export class Game {
 
   private rummage(bin: World["bins"][number]): void {
     bin.readyAt = this.elapsed + 120;
+    if (!this.s.foundBags && !this.owns("paper") && !this.owns("boots")) {
+      this.s.foundBags = true;
+      this.s.owned.push("paper");
+      this.applyOwned();
+      this.audio.pickup();
+      this.hud.toast("Two paper bags and some twine… instant boots! 🧻", "good");
+      this.save();
+      return;
+    }
     this.s.hunger = clamp(this.s.hunger + 18);
     this.audio.clank();
     if (Math.random() < 0.4 && this.s.cans < MAX_CANS) {
@@ -701,8 +799,13 @@ export class Game {
     }
   }
 
+  /** Items on the shelf: junk disappears once its real counterpart is back. */
+  private pawnShelf(): PawnItem[] {
+    return PAWN_ITEMS.filter((it) => !PAWN_ITEMS.some((r) => r.replaces === it.id && this.owns(r.id)));
+  }
+
   private pawnEntries(): ShopEntry[] {
-    return PAWN_ITEMS.map((it) => ({
+    return this.pawnShelf().map((it) => ({
       name: it.name,
       desc: it.desc,
       price: it.price,
@@ -713,7 +816,7 @@ export class Game {
   private openPawnShop(): void {
     this.releaseMouse();
     this.shopMenu.open("Pawn Shop", "\"Ah, Mr. Claus. Your things are all still here... for a price.\"", this.pawnEntries(), this.s.coins, (i) => {
-      const it = PAWN_ITEMS[i];
+      const it = this.pawnShelf()[i];
       const entry = this.pawnEntries()[i];
       if (entry.blocked || this.s.coins < it.price) return;
       this.s.coins -= it.price;
@@ -726,17 +829,36 @@ export class Game {
         this.shopMenu.close();
         this.win();
       } else {
-        this.hud.toast(`Got your ${it.name} back!`, "good");
+        this.hud.toast(isJunk(it) ? `Bought: ${it.name}` : `Got your ${it.name} back!`, "good");
       }
+    });
+  }
+
+  private openShelter(): void {
+    this.releaseMouse();
+    const entries = (): ShopEntry[] =>
+      SHELTER_ITEMS.map((it) => ({ name: it.name, desc: it.desc, price: it.price, blocked: this.owns(it.id) ? "Done" : null }));
+    const nights = (["lining", "quilt", "tarp"] as const).filter((id) => this.owns(id)).length;
+    this.shopMenu.open("Your Shelter", `"Home is where the box is." Box upgrades: ${nights}/3. Sleep here after 19:00.`, entries(), this.s.coins, (i) => {
+      const it = SHELTER_ITEMS[i];
+      if (entries()[i].blocked || this.s.coins < it.price) return;
+      this.s.coins -= it.price;
+      this.s.owned.push(it.id);
+      this.applyOwned();
+      this.save();
+      this.audio.buy();
+      this.shopMenu.render(entries(), this.s.coins);
+      this.hud.toast(`${it.name} fitted. Cosy!`, "good");
     });
   }
 
   private openFoodStand(): void {
     this.releaseMouse();
-    const entries = (): ShopEntry[] => FOOD_ITEMS.map((f) => ({ name: f.name, desc: f.desc, price: f.price, blocked: null }));
+    const entries = (): ShopEntry[] =>
+      FOOD_ITEMS.map((f) => ({ name: f.name, desc: f.desc, price: f.price, blocked: "feast" in f && this.s.day < FEAST_DAY ? `Christmas menu from Dec ${FEAST_DAY}` : null }));
     this.shopMenu.open("Cocoa & Cookies", "Warm treats for cold paws.", entries(), this.s.coins, (i) => {
       const f = FOOD_ITEMS[i];
-      if (this.s.coins < f.price) return;
+      if (this.s.coins < f.price || entries()[i].blocked) return;
       this.s.coins -= f.price;
       // Eating past full goes straight to the belly.
       const overflow = Math.max(0, this.s.hunger + f.hunger - 100);
@@ -759,10 +881,12 @@ export class Game {
     const s = this.s;
     const night = s.hours >= 19 || s.hours < 5;
     const slept = night ? (s.hours >= 19 ? 24 - s.hours + 7 : 7 - s.hours) : 4;
-    const fuelLeft = s.fuel - slept * 6;
+    const fuelLeft = s.fuel - slept * (this.owns("reflector") ? 4 : 6);
     const warm = inCabin || this.owns("bag") || fuelLeft > 0;
     // Every night out in the cold thins Santa a little; how much depends on how he slept.
-    const thinner = !night ? 0 : inCabin ? 0 : this.owns("bag") ? 2 : warm ? 4 : 9;
+    // The box upgrades each take a bite out of that.
+    const insulation = (["lining", "quilt", "tarp"] as const).filter((id) => this.owns(id)).length;
+    const thinner = !night ? 0 : inCabin ? 0 : this.owns("bag") ? 1 : Math.max(1, (warm ? 4 : 9) - insulation * (warm ? 1 : 2));
     this.audio.lullaby();
     const wake = calendar(s.hours >= 19 ? s.day + 1 : s.day);
     const caption = night ? `Zzz…<br><small>${wake.date} · ${wake.countdown}</small>` : "A quick nap… Zzz";
@@ -775,7 +899,7 @@ export class Game {
       s.fuel = clamp(fuelLeft);
       s.hunger = clamp(s.hunger - slept * 2.5, 5);
       s.energy = night ? 100 : clamp(s.energy + 50);
-      s.warmth = warm ? Math.max(s.warmth, inCabin || this.owns("bag") ? 100 : 75) : clamp(s.warmth - 30, 10);
+      s.warmth = warm ? Math.max(s.warmth, inCabin || this.owns("bag") ? 100 : 75 + insulation * 7) : clamp(s.warmth - 30 + insulation * 8, 10);
       this.setWeight(s.weight - thinner);
       this.save();
     });
@@ -788,7 +912,7 @@ export class Game {
       this.hud.toast("Brr! The fire went out in the night.", "bad");
       this.audio.bad();
     }
-    if (thinner >= 4) setTimeout(() => this.hud.toast(`A cold night… Santa got a bit thinner (belly -${thinner}). Must eat up before Christmas!`, "bad"), 900);
+    if (thinner >= 3) setTimeout(() => this.hud.toast(`A cold night… Santa got a bit thinner (belly -${thinner}). Must eat up before Christmas!`, "bad"), 900);
     else if (night) this.hud.toast(inCabin ? "What a lovely night's sleep." : "Rise and shine, Santa!", "good");
   }
 
@@ -822,14 +946,15 @@ export class Game {
     this.busy = true;
     this.s.christmas = true;
     this.save();
-    const got = PAWN_ITEMS.filter((it) => this.owns(it.id));
-    const missing = PAWN_ITEMS.filter((it) => !this.owns(it.id));
+    const stuff = PAWN_ITEMS.filter((it) => !isJunk(it));
+    const got = stuff.filter((it) => this.owns(it.id));
+    const missing = stuff.filter((it) => !this.owns(it.id));
     this.audio.hoho();
     const w = this.s.weight;
-    const belly = w >= 95 ? "And he's perfectly round. Ho ho ho!" : w >= 75 ? "He's a little on the slim side this year." : "He's far too skinny… he'll fall right down the chimney!";
+    const belly = w >= ROUND_ENOUGH ? "And he's perfectly round. Ho ho ho!" : w >= 70 ? "The suit hangs a little loose this year." : "He's far too skinny… he'll fall right down the chimney!";
     const text = missing.length === 0
       ? `🎄 Merry Christmas! 🎄<br><small>Santa is home with everything back.<br>${belly}</small>`
-      : `🎄 Christmas morning 🎄<br><small>You got back ${got.length} of ${PAWN_ITEMS.length}${got.length ? ": " + got.map((i) => i.name).join(", ") : ""}.<br>Still at the pawn shop: ${missing.map((i) => i.name).join(", ")}.<br>${belly}<br>Keep going, it's never too late!</small>`;
+      : `🎄 Christmas morning 🎄<br><small>You got back ${got.length} of ${stuff.length}${got.length ? ": " + got.map((i) => i.name).join(", ") : ""}.<br>Still at the pawn shop: ${missing.map((i) => i.name).join(", ")}.<br>${belly}<br>Keep going, it's never too late!</small>`;
     await this.hud.fade(text, () => {}, 4500);
     this.busy = false;
   }
@@ -865,7 +990,7 @@ export class Game {
       list.push({ icon: "🌙", title: "Bedtime", detail: this.owns("cabin") ? "Sleep in your cabin" : "Sleep in your box by the fire", kind: "warn", pos: bed });
     }
 
-    const dressed = this.owns("pants") && this.owns("coat");
+    const dressed = this.dressed;
     if (s.cans > 0) {
       const full = s.cans >= MAX_CANS;
       list.push({
@@ -884,7 +1009,7 @@ export class Game {
       list.push({
         icon: "🪙",
         title: "Scrape together some coins",
-        detail: "No job in your underpants! Sing at doors, beg on a bench, or collect cans",
+        detail: "The depot wants trousers + a coat. Sing at doors, beg on a bench, collect cans, rummage bins",
         kind: "job",
         pos: can?.pos ?? nearest(w.benches)?.pos,
       });
@@ -894,15 +1019,20 @@ export class Game {
       const dist = Math.round(surfaceDistance(this.player.pos, d.house.pos));
       list.push({ icon: "🎁", title: `Deliver to ${d.house.family}`, detail: `🪙 ${d.pay} · ${dist} m${tip}`, kind: "job", pos: d.house.pos });
     } else {
-      list.push({ icon: "📦", title: "Find work", detail: "Pick up a delivery at the Gift Depot", kind: "job", pos: w.depot.pos });
+      const left = this.parcelsLeft();
+      list.push(
+        left > 0
+          ? { icon: "📦", title: "Find work", detail: `Pick up a delivery at the Gift Depot (${left} left today)`, kind: "job", pos: w.depot.pos }
+          : { icon: "📦", title: "Depot's out of parcels", detail: "Sing, beg or collect cans until tomorrow", kind: "job" },
+      );
     }
 
-    const next = PAWN_ITEMS.find((it) => !this.owns(it.id) && (!it.needs || this.owns(it.needs)));
+    const next = this.pawnShelf().find((it) => !this.owns(it.id) && (!it.needs || this.owns(it.needs)));
     if (next) {
       const ready = s.coins >= next.price;
       list.push({
         icon: "🎯",
-        title: `Buy back: ${next.name}`,
+        title: isJunk(next) ? `Buy: ${next.name}` : `Buy back: ${next.name}`,
         detail: ready ? "You can afford it! Visit the pawn shop" : `🪙 ${s.coins} / ${next.price}`,
         kind: "goal",
         progress: Math.min(1, s.coins / next.price),
@@ -912,8 +1042,18 @@ export class Game {
       list.push({ icon: "🏠", title: "Everything is back!", detail: "Ho ho ho! Enjoy the rest of December", kind: "goal" });
     }
 
-    if (s.weight < 95) {
-      list.push({ icon: "🎅", title: "Get round for Christmas", detail: `Belly ${Math.round(s.weight)}% · eat past full, sleep warm`, kind: "goal", progress: s.weight / 100, pos: s.weight < 50 && s.hunger > 60 ? w.food.pos : undefined });
+    // Fattening up is the late game: a nudge early only if Santa is wasting away.
+    if (s.day >= FEAST_DAY && s.weight < ROUND_ENOUGH) {
+      list.push({
+        icon: "🎅",
+        title: "Fatten up for Christmas!",
+        detail: `Belly ${Math.round(s.weight)} / ${ROUND_ENOUGH} by Christmas Eve · feast at the food stand, sleep warm`,
+        kind: "goal",
+        progress: s.weight / ROUND_ENOUGH,
+        pos: s.hunger < 70 ? w.food.pos : undefined,
+      });
+    } else if (s.weight < 45) {
+      list.push({ icon: "🦴", title: "Wasting away", detail: `Belly ${Math.round(s.weight)}% · skinny Santas freeze faster. Eat up, insulate the box`, kind: "warn" });
     }
 
     // Jobs come before goals for the arrow unless the goal is affordable right now.

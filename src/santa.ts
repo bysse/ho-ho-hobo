@@ -10,6 +10,11 @@ export interface Outfit {
   pants: boolean;
   coat: boolean;
   hat: boolean;
+  /** Junk stand-ins, shown only while the real piece is missing. */
+  paper?: boolean;
+  sack?: boolean;
+  poncho?: boolean;
+  cosy?: boolean;
 }
 
 export const FULL_OUTFIT: Outfit = { boots: true, pants: true, coat: true, hat: true };
@@ -25,7 +30,12 @@ export function dress(santa: THREE.Object3D, outfit: Outfit): void {
   show(["BootL", "BootR"], outfit.boots);
   show(["PantsL", "PantsR"], outfit.pants);
   show(["Coat", "SleeveL", "SleeveR"], outfit.coat);
-  show(["Underpants"], !outfit.coat); // the coat covers them (and they'd poke through)
+  show(["PaperL", "PaperR"], !outfit.boots && !!outfit.paper);
+  show(["SackL", "SackR"], !outfit.pants && !!outfit.sack);
+  show(["Poncho"], !outfit.coat && !!outfit.poncho);
+  show(["Cosy"], !outfit.hat && !!outfit.cosy);
+  // The coat or poncho covers them (and they'd poke through).
+  show(["Underpants"], !outfit.coat && !outfit.poncho);
 
   const head = santa.getObjectByName("Head");
   if (!head) return;

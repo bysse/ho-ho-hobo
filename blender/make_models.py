@@ -28,6 +28,16 @@ PALETTE = {
     "Black": "#2a2433",
     "Gold": "#f2c14e",
     "Patch": "#8b6a4a",
+    "PaperBag": "#c9a46c",
+    "Sack": "#a88c5e",
+    "Twine": "#6e5a3a",
+    "BinBag": "#2b2f38",
+    "CosyA": "#e46f8f",
+    "CosyB": "#f4d46c",
+    "BubbleWrap": "#cfe6f2",
+    "Quilt": "#6f9fd8",
+    "QuiltB": "#e98a6b",
+    "Tarp": "#3d7ad6",
     "PatchB": "#5f8fb4",
     "Boot": "#3b2f2f",
     "Wood": "#8a5a3b",
@@ -200,8 +210,20 @@ def santa():
             add("cube", "Boot", loc=(x, -0.05, 0.1), scale=(0.24, 0.34, 0.2)),
             add("cyl", "Fur", loc=(x, 0, 0.21), v=7, r=0.13, d=0.07),
         ], "Boot" + nm, pivot=pivot)
+        # Junk-tier clothes: paper bags on the feet, potato-sack trousers.
+        paper = join([
+            add("cube", "PaperBag", loc=(x, -0.04, 0.12), scale=(0.25, 0.35, 0.25), jitter=0.02),
+            add("cyl", "PaperBag", loc=(x, 0, 0.26), v=7, r=0.12, d=0.05, jitter=0.02),
+            add("cube", "Twine", loc=(x, -0.04, 0.2), scale=(0.26, 0.36, 0.02)),
+        ], "Paper" + nm, pivot=pivot)
+        sack = join([
+            add("cyl", "Sack", loc=(x, 0, 0.38), v=7, r=0.118, d=0.38, jitter=0.012),
+            add("cyl", "Twine", loc=(x, 0, 0.21), v=7, r=0.12, d=0.03),
+        ], "Sack" + nm, pivot=pivot)
         attach(pants, leg)
         attach(boot, leg)
+        attach(paper, leg)
+        attach(sack, leg)
         legs[nm] = leg
 
     # Bare torso: a little round, with a belly button and heart-print underpants.
@@ -233,6 +255,15 @@ def santa():
     ], "Coat")
     attach(coat, body)
 
+    # Bin-bag poncho with a hole for the head and a knotted drawstring.
+    poncho = join([
+        add("cone", "BinBag", loc=(0, 0, 0.84), v=9, r1=0.5, r2=0.24, d=0.72, jitter=0.025),
+        add("torus", "BinBag", loc=(0, 0, 1.18), R=0.22, r=0.05, seg=9, mseg=4),
+        add("ico", "Twine", loc=(0.05, -0.27, 1.13), sub=1, r=0.04),
+        add("cube", "Twine", loc=(0.06, -0.3, 1.02), rot=(0, 10, 0), scale=(0.02, 0.02, 0.16)),
+    ], "Poncho")
+    attach(poncho, body)
+
     for side, nm in ((-1, "L"), (1, "R")):
         x = 0.36 * side
         pivot = (x, 0, 1.1)
@@ -258,7 +289,15 @@ def santa():
              for s in (-1, 1)]
     hair = add("sphere", "Fur", loc=(0, 0.05, 1.42), seg=10, rings=6, r=0.26, scale=(1.02, 1, 0.9))
     bald = add("sphere", "Skin", loc=(0, -0.01, 1.5), seg=10, rings=6, r=0.235)
-    join([head, beard, beard_top, nose, *eyes, *cheeks, *stache, *brows, hair, bald], "Head", pivot=(0, 0, 1.15))
+    head_node = join([head, beard, beard_top, nose, *eyes, *cheeks, *stache, *brows, hair, bald], "Head", pivot=(0, 0, 1.15))
+
+    # A knitted tea cosy, worn as a hat (spout hole and all).
+    cosy = [add("sphere", "CosyA", loc=(0, 0.02, 1.55), seg=10, rings=6, r=0.28, scale=(1, 1, 0.72))]
+    for i, z in enumerate((1.5, 1.6, 1.69)):
+        cosy.append(add("torus", "CosyB", loc=(0, 0.02, z), R=0.27 - i * 0.06 - (0.02 if i == 2 else 0), r=0.025, seg=10, mseg=4))
+    cosy.append(add("ico", "CosyB", loc=(0, 0.02, 1.78), sub=1, r=0.07))
+    cosy.append(add("cyl", "Black", loc=(0.27, 0.02, 1.52), rot=(0, 90, 0), v=7, r=0.06, d=0.04))
+    attach(join(cosy, "Cosy", pivot=(0, 0, 1.15)), head_node)
 
 
 def elf():
@@ -412,7 +451,32 @@ def box_bed():
         add("cube", "Black", loc=(0.15, -0.3, 0.125), rot=(0, 0, 4), scale=(0.4, 0.06, 0.01)),
         add("cube", "Black", loc=(-0.1, -0.1, 0.125), rot=(0, 0, 4), scale=(0.3, 0.05, 0.01)),
     ]
-    join(parts, "BoxBed")
+    box = join(parts, "BoxBed")
+
+    # Upgrades the game shows once bought: bubble-wrap lining, a quilt, a tarp roof.
+    lining = [
+        add("cube", "BubbleWrap", loc=(-0.45, 0, 0.36), scale=(0.03, 1.8, 0.62), jitter=0.01),
+        add("cube", "BubbleWrap", loc=(0.45, 0, 0.36), scale=(0.03, 1.8, 0.62), jitter=0.01),
+        add("cube", "BubbleWrap", loc=(0, 0.9, 0.36), scale=(0.9, 0.03, 0.62), jitter=0.01),
+    ]
+    for i in range(12):
+        lining.append(add("ico", "Window", loc=(-0.43 if i % 2 else 0.43, -0.7 + (i // 2) * 0.28, 0.25 + (i % 3) * 0.15),
+                           sub=1, r=0.025))
+    attach(join(lining, "Lining"), box)
+    quilt = [add("cube", "Quilt", loc=(0, 0.1, 0.15), rot=(0, 0, -3), scale=(0.88, 1.3, 0.08), jitter=0.025)]
+    for i in range(6):
+        quilt.append(add("cube", "QuiltB", loc=(-0.22 + (i % 2) * 0.44, -0.35 + (i // 2) * 0.44, 0.196),
+                         rot=(0, 0, -3), scale=(0.4, 0.4, 0.01)))
+    attach(join(quilt, "Quilt"), box)
+    tarp = [
+        add("cube", "Tarp", loc=(0, 0.25, 0.8), rot=(4, 0, 0), scale=(1.3, 1.6, 0.03), jitter=0.03),
+        add("cube", "Tarp", loc=(-0.64, 0.25, 0.55), rot=(0, 75, 0), scale=(0.5, 1.6, 0.03), jitter=0.03),
+        add("cube", "Tarp", loc=(0.64, 0.25, 0.55), rot=(0, -75, 0), scale=(0.5, 1.6, 0.03), jitter=0.03),
+    ]
+    for x in (-0.8, 0.8):
+        for y in (-0.4, 0.9):
+            tarp.append(add("ico", "Stone", loc=(x, y, 0.1), sub=1, r=0.11, jitter=0.02))
+    attach(join(tarp, "Tarp"), box)
 
 
 def campfire():
@@ -431,6 +495,17 @@ def campfire():
     outer = add("cone", "Flame", loc=(0, 0, 0.5), v=6, r1=0.3, r2=0, d=0.75, jitter=0.03)
     inner = add("cone", "FlameCore", loc=(0, 0, 0.42), rot=(0, 0, 30), v=5, r1=0.17, r2=0, d=0.5)
     join([outer, inner], "Flame", pivot=(0, 0, 0.15))
+
+    # Shelter upgrade: a crinkly tin-foil reflector bouncing heat back (shown once bought).
+    panels = []
+    for i in range(5):
+        ang = math.radians(-50 + i * 25)
+        panels.append(add("cube", "Metal", loc=(math.sin(ang) * 0.95, math.cos(ang) * 0.95, 0.42),
+                          rot=(0, 0, -math.degrees(ang)), scale=(0.42, 0.03, 0.8), jitter=0.02))
+    for i in (0, 4):
+        ang = math.radians(-50 + i * 25)
+        panels.append(add("cyl", "WoodDark", loc=(math.sin(ang) * 1.0, math.cos(ang) * 1.0, 0.45), v=5, r=0.035, d=0.9))
+    join(panels, "Reflector")
 
 
 def sticks():

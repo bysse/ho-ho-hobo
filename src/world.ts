@@ -30,6 +30,7 @@ export interface Campfire {
   pos: THREE.Vector3;
   flame: THREE.Object3D;
   light: THREE.PointLight;
+  reflector: THREE.Object3D;
 }
 
 const FAMILIES = [
@@ -97,7 +98,12 @@ export class World {
     const light = new THREE.PointLight("#ff9a3c", 12, 12, 1.6);
     light.position.set(0, 1.0, 0);
     fireObj.add(light);
-    this.fire = { pos: fireObj.position.clone(), flame: fireObj.getObjectByName("Flame")!, light };
+    // The (not yet bought) reflector stands on the far side of the fire from the box.
+    const reflector = fireObj.getObjectByName("Reflector")!;
+    const box = fireObj.worldToLocal(this.bed.obj.position.clone());
+    reflector.rotation.y = Math.atan2(box.x, box.z);
+    reflector.visible = false;
+    this.fire = { pos: fireObj.position.clone(), flame: fireObj.getObjectByName("Flame")!, light, reflector };
 
     this.cabin = this.building("cabin", near(camp, 5, 2), 2.0, { facing: firePoint, interactAt: 2.2 });
     this.cabin.obj.visible = false;
