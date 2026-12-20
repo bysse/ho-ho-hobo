@@ -28,7 +28,7 @@ export class Player {
   readonly body: THREE.Object3D;
   private readonly carried: THREE.Group;
   /** Activity pose: sitting on a bench to beg, or singing at a door. */
-  pose: "none" | "sit" | "sing" | "dig" | "grotto" = "none";
+  pose: "none" | "sit" | "sing" | "dig" | "grotto" | "fish" = "none";
   /** Waving one hand (answering a child on the bench). */
   waving = false;
   private readonly cup: THREE.Group;
@@ -213,7 +213,7 @@ export class Player {
     const moving = Math.min(Math.abs(this.speed) / 3, 1);
     this.phase += dt * (4 + Math.abs(this.speed) * 2.2);
     const t = this.time;
-    const sitting = this.pose === "sit" || this.pose === "grotto";
+    const sitting = this.pose === "sit" || this.pose === "grotto" || this.pose === "fish";
     if (this.sleigh) this.sleigh.visible = !sitting;
     if (this.reindeer) this.reindeer.visible = !sitting;
     this.cup.visible = this.pose === "sit";
@@ -235,6 +235,13 @@ export class Player {
       this.armL.rotation.set(-0.35, 0, 0);
       this.armR.rotation.set(-1.0 + Math.sin(t * 1.7) * 0.06, 0, 0);
       this.head.rotation.y = Math.sin(t * 0.5) * 0.45;
+      if (this.pose === "fish") {
+        // Both hands on the rod, hunched, staring at the hole.
+        this.armL.rotation.set(-1.2, 0, 0.12);
+        this.armR.rotation.set(-1.2, 0, -0.12);
+        this.head.rotation.y = 0;
+        this.santa.rotation.x = 0.12;
+      }
       if (this.pose === "grotto") {
         // Hands on knees, jolly; one hand up to wave when a child has made a wish.
         this.armL.rotation.set(-0.9, 0, 0.1);

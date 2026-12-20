@@ -5,6 +5,7 @@ import { Hud, MissionCard, ShopEntry, ShopMenu } from "./hud";
 import { Flashback } from "./flashback";
 import { Favours } from "./favours";
 import { Kids, type Kid } from "./kids";
+import { OddJobs, type Shifts } from "./oddjobs";
 import { Finale } from "./finale";
 import { Minimap } from "./minimap";
 import { Intro, STAND_POS } from "./intro";
@@ -106,13 +107,15 @@ const FOOD_ITEMS = [
 ];
 
 /** Something Santa digs out of a bin: shown first, then he decides. */
-interface Find {
+export interface Find {
   icon: string;
   text: string;
   take: string;
   leave: string;
   onTake: () => void;
   onLeave?: () => void;
+  /** Runs after the choice (fishing casts again). */
+  after?: () => void;
   /** What Santa mutters afterwards. */
   tookLine: string;
   leftLine: string;
@@ -162,6 +165,8 @@ interface SaveState {
   foundBags: boolean;
   /** Santa delivered Christmas on Christmas Eve. */
   eve: boolean;
+  /** Village odd jobs done today. */
+  shifts: Shifts;
 }
 
 interface Mission extends MissionCard {
@@ -226,7 +231,7 @@ interface Action {
 }
 
 function freshState(): SaveState {
-  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false, eve: false };
+  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false, eve: false, shifts: { day: 0, done: [], fish: 0 } };
 }
 
 export function hasSave(): boolean {
@@ -263,6 +268,7 @@ export class Game {
   private readonly bubble = document.getElementById("bubble")!;
   private readonly kidBubble = document.getElementById("kid-bubble")!;
   private readonly kids: Kids;
+  private readonly jobs: OddJobs;
   /** Kids who ran out to dance to a carol, sent home when the song ends. */
   private carolKids: Kid[] = [];
   private flashback: Flashback | null = null;
@@ -306,6 +312,38 @@ export class Game {
         }
       },
     }, this.kids);
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const game = this;
+    this.jobs = new OddJobs(world, planet, scene, {
+      get player() {
+        return game.player;
+      },
+      get day() {
+        return game.s.day;
+      },
+      get shifts() {
+        return game.s.shifts;
+      },
+      get hasTrousers() {
+        return game.owns("pants") || game.owns("sack");
+      },
+      gain: (g) => {
+        if (g.coins) {
+          this.s.coins += g.coins;
+          this.hud.bump("coins");
+        }
+        if (g.hunger) this.s.hunger = clamp(this.s.hunger + g.hunger);
+        if (g.cans) this.s.cans = Math.min(MAX_CANS, this.s.cans + g.cans);
+        this.save();
+      },
+      toast: (text, kind) => this.hud.toast(text, kind),
+      say: (text, seconds) => this.say(text, seconds),
+      offer: (find) => {
+        this.activity = { kind: "rummage", until: this.elapsed, find, choosing: false };
+      },
+      releaseMouse: () => this.releaseMouse(),
+      sound: (name) => this.audio[name](),
+    });
     world.folk.onStep = (pos) => this.audio.folkStep(1 - this.player.pos.distanceTo(pos) / 12);
 
     this.beacon = new THREE.Mesh(
@@ -514,6 +552,7 @@ export class Game {
         return;
       }
       if (!this.started || e.repeat) return;
+      if (this.jobs.wrap.isOpen) return; // the wrapping shed handles its own keys
       if (this.shopMenu.isOpen) {
         if (e.code === "Escape" || e.code === "KeyE") this.shopMenu.close();
         const n = Number(e.key);
@@ -549,7 +588,7 @@ export class Game {
 
   update(dt: number): void {
     this.elapsed += dt;
-    const paused = !this.started || this.busy || this.shopMenu.isOpen;
+    const paused = !this.started || this.busy || this.shopMenu.isOpen || this.jobs.wrap.isOpen;
 
     if (!paused) {
       // Camera-relative movement: W/S along the view, A/D sideways. Arrow left/right turn the camera.
@@ -566,6 +605,7 @@ export class Game {
       if (move.lengthSq() > 1) move.normalize();
       let moving = move.lengthSq() > 0.0025;
       if (moving && (this.activity?.kind === "beg" || this.activity?.kind === "wishes")) this.stopActivity();
+      if (moving && !this.activity && this.jobs.seated) this.jobs.standUp();
       if (moving && this.activity?.kind === "rummage" && this.activity.choosing) this.chooseFind(false); // walking off leaves it
       if (this.activity) moving = false; // singing: stay put until the song is done
       const runKey = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.touch.run;
@@ -582,6 +622,7 @@ export class Game {
         if (this.s.day === 25) void this.christmasMorning();
       }
       this.favours.refresh(this.s.day, this.s.day >= 24);
+      this.jobs.update(dt);
       this.tickSurvival(dt, running && Math.abs(this.player.speed) > 1);
       this.updateActivity();
       if (this.delivery) this.delivery.timeLeft -= dt;
@@ -756,6 +797,7 @@ export class Game {
       else list.push({ pos: bench.pos, radius: 1.8, label: "Sit down and beg for coins", run: () => this.startBegging(bench) });
     }
     if (!this.christmasEve) list.push(...this.favours.actions());
+    list.push(...this.jobs.actions());
     for (const house of w.houses) {
       if (house.sungDay === s.day || this.delivery?.house === house || this.favours.asking(house)) continue;
       list.push({ pos: house.door, radius: 1.8, label: `Sing a carol for ${house.family}`, run: () => this.startSinging(house) });
@@ -803,6 +845,8 @@ export class Game {
     } else if (act?.kind === "wishes") {
       const nobody = this.kidsAbout ? "" : " · the kids are home now";
       best = { pos: this.player.pos, radius: 1, label: `Hearing wishes… 🪙 ${act.earned}${nobody} (E to get up)`, run: () => this.stopActivity() };
+    } else if (!act && this.jobs.seated) {
+      best = this.jobs.seatedAction();
     } else if (act) {
       best = null; // singing or rummaging: the bubble or find card over Santa's head says it all
     } else if (!this.busy && !this.shopMenu.isOpen) {
@@ -990,12 +1034,14 @@ export class Game {
     }
     if (act.kind === "rummage") {
       if (!act.choosing) {
-        this.bubble.textContent = "*rummage rummage*";
-        this.bubble.classList.remove("hidden");
-        this.placeOverHead(this.bubble);
-        if (this.elapsed < act.until) return;
+        if (this.elapsed < act.until) {
+          this.bubble.textContent = "*rummage rummage*";
+          this.bubble.classList.remove("hidden");
+          this.placeOverHead(this.bubble);
+          return;
+        }
         act.choosing = true;
-        this.player.pose = "none";
+        if (this.player.pose === "dig") this.player.pose = "none"; // (a catch on the fishing stool stays seated)
         this.bubble.classList.add("hidden");
         const f = act.find;
         const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -1171,6 +1217,7 @@ export class Game {
     this.stopActivity();
     if (take) act.find.onTake();
     else act.find.onLeave?.();
+    act.find.after?.();
     this.say(take ? act.find.tookLine : act.find.leftLine);
     this.save();
   }
@@ -1544,6 +1591,12 @@ export class Game {
       list.splice(list.indexOf(goal), 1);
       list.splice(list.findIndex((m) => m.kind === "job"), 0, goal);
     }
+    // A running odd job is on the clock: right after any warnings.
+    const odd = this.jobs.missions();
+    if (odd.length) {
+      const at = list.findIndex((m) => m.kind !== "warn");
+      list.splice(at < 0 ? list.length : at, 0, ...odd);
+    }
     return list;
   }
 
@@ -1555,7 +1608,7 @@ export class Game {
     const target = missions.find((m) => m.pos)?.pos ?? null;
     const p = this.player;
     const cold = THREE.MathUtils.clamp((60 - this.s.warmth) / 40, 0, 1); // glows from warmth 60, full at 20
-    this.minimap.draw(this.guideDt, p.pos, p.up, this.camFwd, target, cold);
+    this.minimap.draw(this.guideDt, p.pos, p.up, this.camFwd, target, cold, this.jobs.dots());
     this.beacon.visible = !!this.delivery;
     if (this.delivery) {
       const up = this.delivery.house.pos.clone().normalize();

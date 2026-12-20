@@ -88,6 +88,15 @@ PALETTE = {
     "Felt": "#2e7d4f",
     "Card": "#fbfbf7",
     "CardBack": "#c8344a",
+    "SignBoard": "#f2e3c4",
+    "PaperRed": "#d8434e",
+    "PaperGreen": "#3fa34d",
+    "PaperBlue": "#4f8fd6",
+    "Belt": "#3a3540",
+    "Hole": "#1d3b52",
+    "Poster": "#fbf7ea",
+    "Peel": "#f2d24e",
+    "Wrapper": "#e86a8a",
 }
 EMISSIVE = {"Window": 1.5, "Flame": 4.0, "FlameCore": 5.0, "Ember": 2.0}
 PALETTE.update({"Flame": "#ff8a2a", "FlameCore": "#ffe066", "Ember": "#ff5a2a"})
@@ -842,6 +851,117 @@ def planet():
             p.material_index = random.choice((0, 0, 1, 2))
 
 
+# --------------------------------------------------------------------------- village odd jobs
+
+def job_sign():
+    """A wooden signpost for a village odd job; the board (SignBoard) is recoloured per job."""
+    parts = [
+        add("cyl", "WoodDark", loc=(-0.45, 0, 0.75), v=5, r=0.05, d=1.5),
+        add("cyl", "WoodDark", loc=(0.45, 0, 0.75), v=5, r=0.05, d=1.5),
+        add("cube", "SignBoard", loc=(0, -0.02, 1.25), scale=(1.15, 0.08, 0.55)),
+        add("cube", "WoodDark", loc=(0, -0.02, 1.55), scale=(1.25, 0.12, 0.06)),
+        add("cube", "Snow", loc=(0, -0.02, 1.6), scale=(1.2, 0.14, 0.05)),
+        add("cube", "Black", loc=(0, -0.07, 1.3), scale=(0.7, 0.01, 0.05)),  # scribbled "HELP WANTED"
+        add("cube", "Black", loc=(0, -0.07, 1.17), scale=(0.5, 0.01, 0.05)),
+    ]
+    join(parts, "JobSign")
+
+
+def wrap_shed():
+    """An open-fronted wrapping shed: a belt with boxes, rolls of paper, a grumpy clock."""
+    parts = [
+        add("cube", "Wood", loc=(0, 0.9, 1.1), scale=(3.2, 0.12, 2.2)),  # back wall
+        add("cube", "Wood", loc=(-1.55, 0.2, 1.1), scale=(0.12, 1.5, 2.2)),
+        add("cube", "Wood", loc=(1.55, 0.2, 1.1), scale=(0.12, 1.5, 2.2)),
+        add("cube", "Roof", loc=(0, 0.15, 2.3), rot=(-8, 0, 0), scale=(3.5, 1.9, 0.12)),
+        add("cube", "Snow", loc=(0, 0.15, 2.4), rot=(-8, 0, 0), scale=(3.4, 1.8, 0.06)),
+        add("cube", "Belt", loc=(0, 0.25, 0.75), scale=(2.8, 0.6, 0.08)),  # conveyor
+        add("cube", "MetalDark", loc=(0, 0.25, 0.4), scale=(2.8, 0.5, 0.7)),
+        add("cyl", "Metal", loc=(0, 0.25, 2.0), rot=(90, 0, 0), v=10, r=0.18, d=0.05),  # clock
+        add("cube", "Black", loc=(0.05, 0.22, 2.02), rot=(0, 30, 0), scale=(0.02, 0.01, 0.13)),
+        add("cube", "Snow", loc=(0, 0.2, 0.04), scale=(3.6, 2.0, 0.08)),
+    ]
+    # Unwrapped boxes on the belt, wrapped ones stacked at the end.
+    for i, x in enumerate((-1.0, -0.3, 0.4)):
+        parts.append(add("cube", "Cardboard", loc=(x, 0.25, 0.92), rot=(0, 0, 12 * i), scale=(0.3, 0.3, 0.26)))
+    for i, (x, z, m) in enumerate(((1.15, 0.92, "PaperRed"), (1.2, 1.2, "PaperGreen"), (1.1, 1.46, "PaperBlue"))):
+        parts.append(add("cube", m, loc=(x, 0.3, z), rot=(0, 0, 15 * i), scale=(0.3, 0.3, 0.26)))
+        parts.append(add("cube", "Ribbon", loc=(x, 0.3, z), rot=(0, 0, 15 * i), scale=(0.07, 0.32, 0.27)))
+    # Paper rolls leaning on the wall.
+    for i, m in enumerate(("PaperRed", "PaperGreen", "PaperBlue")):
+        parts.append(add("cyl", m, loc=(-1.25 + i * 0.16, 0.7, 0.6), rot=(8, 0, 0), v=8, r=0.07, d=1.2))
+    join(parts, "WrapShed")
+
+
+def ice_pond():
+    """A frozen pond with a fishing hole, a stool and a bucket."""
+    parts = [
+        add("cyl", "Snow2", loc=(0, 0, 0.03), v=16, r=2.8, d=0.08),
+        add("cyl", "Ice", loc=(0, 0, 0.07), v=16, r=2.5, d=0.04),
+        add("cyl", "Hole", loc=(0, -0.2, 0.09), v=10, r=0.32, d=0.02),
+        add("torus", "Snow", loc=(0, -0.2, 0.1), R=0.36, r=0.06, seg=10, mseg=4),
+        # Stool and bucket at the edge, facing the hole (-Y).
+        add("cyl", "Wood", loc=(0, 1.55, 0.42), v=8, r=0.22, d=0.06),
+        add("cyl", "WoodDark", loc=(0.12, 1.55, 0.2), v=4, r=0.025, d=0.42),
+        add("cyl", "WoodDark", loc=(-0.12, 1.55, 0.2), v=4, r=0.025, d=0.42),
+        add("cyl", "WoodDark", loc=(0, 1.67, 0.2), v=4, r=0.025, d=0.42),
+        add("cyl", "Metal", loc=(0.55, 1.45, 0.17), v=8, r=0.15, d=0.3),
+        add("cyl", "Hole", loc=(0.55, 1.45, 0.31), v=8, r=0.13, d=0.02),
+    ]
+    for a in range(0, 360, 40):
+        r = 2.55 + random.uniform(-0.1, 0.1)
+        parts.append(add("ico", "Snow", loc=(math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r, 0.1), sub=1, r=0.2, jitter=0.04))
+    join(parts, "IcePond")
+
+
+def fishing_rod():
+    """Held at the origin (Santa's hands), pointing forward (-Y) and up; the bobber hangs LINE below the tip."""
+    tip = Vector((0, -1.6, 0.45))
+    LINE = 0.97
+    rod = add("cyl", "WoodDark", loc=tuple(tip * 0.5), rot=(-math.degrees(math.atan2(tip.z, -tip.y)) + 90, 0, 0), v=5, r=0.018, d=tip.length)
+    reel = add("cyl", "Metal", loc=(0.04, -0.2, 0.08), rot=(0, 90, 0), v=8, r=0.05, d=0.04)
+    line = add("cyl", "Fur", loc=(0, tip.y, tip.z - LINE / 2), v=4, r=0.004, d=LINE)
+    join([rod, reel, line], "FishingRod")
+    bob = [add("sphere", "SantaRed", loc=(0, tip.y, tip.z - LINE), seg=8, rings=4, r=0.045),
+           add("sphere", "Fur", loc=(0, tip.y, tip.z - LINE + 0.02), seg=8, rings=4, r=0.046, scale=(1, 1, 0.45))]
+    bobber = join(bob, "Bobber", pivot=(0, tip.y, tip.z - LINE))
+    bobber.parent = bpy.data.objects["FishingRod"]  # the rod sits at the origin, so the bobber keeps its place
+    bobber.matrix_parent_inverse = Matrix.Identity(4)
+
+
+def poster():
+    """A LOST CAT poster, flat against a lamppost (faces -Y)."""
+    parts = [
+        add("cube", "Poster", loc=(0, 0, 0), scale=(0.34, 0.01, 0.44)),
+        add("cube", "SantaRed", loc=(0, -0.008, 0.15), scale=(0.26, 0.004, 0.07)),  # LOST
+        add("sphere", "Cat", loc=(0, -0.01, -0.02), seg=8, rings=4, r=0.08, scale=(1, 0.1, 0.8)),
+        add("cone", "Cat", loc=(-0.05, -0.01, 0.06), rot=(90, 0, 0), v=3, r1=0.03, r2=0, d=0.01, scale=(1, 1, 1)),
+        add("cube", "Black", loc=(0, -0.008, -0.15), scale=(0.24, 0.004, 0.03)),
+        add("cube", "Black", loc=(0, -0.008, -0.19), scale=(0.18, 0.004, 0.02)),
+        add("cube", "Metal", loc=(0, -0.012, 0.21), scale=(0.04, 0.006, 0.015)),  # staple
+    ]
+    join(parts, "Poster")
+
+
+def litter_paper():
+    join([add("ico", "Newspaper", loc=(0, 0, 0.07), sub=1, r=0.09, jitter=0.03)], "LitterPaper")
+
+
+def litter_peel():
+    parts = [add("sphere", "Peel", loc=(0, 0, 0.03), seg=8, rings=4, r=0.06, scale=(1, 1, 0.5))]
+    for a in (0, 120, 240):
+        parts.append(add("cube", "Peel", loc=(math.cos(math.radians(a)) * 0.09, math.sin(math.radians(a)) * 0.09, 0.015),
+                         rot=(0, 0, a), scale=(0.14, 0.05, 0.015)))
+    join(parts, "LitterPeel")
+
+
+def litter_wrapper():
+    parts = [add("cube", "Wrapper", loc=(0, 0, 0.02), rot=(0, 0, 25), scale=(0.18, 0.08, 0.03), jitter=0.01),
+             add("cube", "Fur", loc=(0.02, 0, 0.037), rot=(0, 0, 25), scale=(0.06, 0.085, 0.004))]
+    join(parts, "LitterWrapper")
+
+
+
 MODELS = {
     "planet": planet,
     "santa": santa,
@@ -874,6 +994,14 @@ MODELS = {
     "bench": bench,
     "lamp_post": lamp_post,
     "cup": cup,
+    "job_sign": job_sign,
+    "wrap_shed": wrap_shed,
+    "ice_pond": ice_pond,
+    "fishing_rod": fishing_rod,
+    "poster": poster,
+    "litter_paper": litter_paper,
+    "litter_peel": litter_peel,
+    "litter_wrapper": litter_wrapper,
 }
 
 

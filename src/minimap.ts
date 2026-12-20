@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { PLANET_RADIUS } from "./planet";
+import { JOB_ICONS } from "./oddjobs";
 import type { World } from "./world";
 
 /** How far (surface units) from Santa the map reaches to its rim. */
@@ -43,10 +44,11 @@ export class Minimap {
     add(world.recycler.obj.position, "♻️", 15);
     for (const b of world.benches) add(b.obj.position, "🪑", 12);
     add(world.bed.obj.position, "🛏️", 13);
+    for (const v of world.villages) add(v.sign.obj.position, JOB_ICONS[v.job], 15);
   }
 
   /** `cold` (0..1) makes the campfire glow and grow on the map, so the way home is easy to find. */
-  draw(dt: number, pos: THREE.Vector3, up: THREE.Vector3, forward: THREE.Vector3, target: THREE.Vector3 | null, cold = 0): void {
+  draw(dt: number, pos: THREE.Vector3, up: THREE.Vector3, forward: THREE.Vector3, target: THREE.Vector3 | null, cold = 0, extras: { pos: THREE.Vector3; color: string }[] = []): void {
     this.time += dt;
     const ctx = this.ctx;
     const s = this.size;
@@ -97,6 +99,7 @@ export class Minimap {
     for (const p of this.world.cans) if (p.obj.visible) dot(p.pos, "#d8434e", 2.2);
     for (const b of this.world.bins) dot(b.pos, "#6b7685", 2.6);
     for (const w of this.world.folk.walkers) if (w.obj.visible) dot(w.obj.position, "#3f6fb5", 2.4);
+    for (const e of extras) dot(e.pos, e.color, 3.2); // odd-job spots: litter, bare lampposts
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

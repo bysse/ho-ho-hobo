@@ -27,6 +27,23 @@ export interface Pickup extends Spot {
   respawnAt: number;
 }
 
+/** A village and the odd job it offers. */
+export interface Village {
+  name: string;
+  /** The middle of the little square (unit direction). */
+  center: THREE.Vector3;
+  job: "posters" | "fishing" | "wrapping" | "litter";
+  /** The job's sign or workplace, and where to stand to take the job. */
+  sign: Spot;
+}
+
+/** Odd-job props that the jobs need to find. */
+export interface JobSites {
+  /** Lampposts in the poster village: where each poster goes and which way it faces. */
+  posts: { obj: THREE.Object3D; pos: THREE.Vector3; mount: THREE.Vector3; facing: THREE.Vector3 }[];
+  pond: { obj: THREE.Object3D; seat: THREE.Vector3; hole: THREE.Vector3 };
+}
+
 export interface Campfire {
   pos: THREE.Vector3;
   flame: THREE.Object3D;
@@ -71,6 +88,8 @@ export class World {
   readonly cabin: Spot;
   readonly sleepingBag: THREE.Object3D;
   readonly folk: Townsfolk;
+  readonly villages: Village[] = [];
+  readonly jobs: JobSites = { posts: [], pond: null! };
   readonly spawnDir: THREE.Vector3;
 
   /** Occupied places (unit direction + angular radius) so scattered props keep clear. */
@@ -153,13 +172,14 @@ export class World {
     this.house(near(town, 11, -8), square);
 
     // Villages scattered around the planet, each a ring of houses around a little square.
-    const villages: [number, number, number][] = [
-      [8, 72, 5],
-      [-32, -118, 4],
-      [-12, 168, 5],
-      [-68, 25, 4],
+    // Each village has one odd job: a reason to make the trip.
+    const villages: [number, number, number, string, Village["job"]][] = [
+      [8, 72, 5, "Tinsel Hollow", "posters"],
+      [-32, -118, 4, "Frostmere", "fishing"],
+      [-12, 168, 5, "Ribbon Row", "wrapping"],
+      [-68, 25, 4, "Puddle-on-Slush", "litter"],
     ];
-    for (const [lat, lon, count] of villages) {
+    for (const [lat, lon, count, name, job] of villages) {
       const center = dirFromLatLon(lat, lon);
       const middle = point(center);
       const offset = this.rand() * Math.PI * 2;
@@ -167,6 +187,45 @@ export class World {
         const a = offset + (i / count) * Math.PI * 2;
         this.house(near(center, Math.cos(a) * 8, Math.sin(a) * 8), middle);
       }
+      // Between two houses, just outside the ring: room for a shed or a pond.
+      const gap = offset + (0.5 / count) * Math.PI * 2;
+      const outside = near(center, Math.cos(gap) * 13.5, Math.sin(gap) * 13.5);
+      let sign: Spot;
+      if (job === "wrapping") {
+        const shed = this.add("wrap_shed", outside, { facing: middle, sink: 0.05 });
+        for (const x of [-1.1, 0, 1.1]) this.colliders.push({ pos: shed.localToWorld(new THREE.Vector3(x, 0, -0.45)), radius: 0.75 });
+        this.reserve(outside, 3.2);
+        sign = { obj: shed, pos: shed.localToWorld(new THREE.Vector3(0, 0, 1.3)) };
+      } else if (job === "fishing") {
+        const pond = this.add("ice_pond", outside, { facing: middle, sink: 0.04 });
+        this.reserve(outside, 3.6);
+        this.jobs.pond = { obj: pond, seat: pond.localToWorld(new THREE.Vector3(0, 0, -1.55)), hole: pond.localToWorld(new THREE.Vector3(0, 0, 0.2)) };
+        sign = { obj: pond, pos: this.jobs.pond.seat.clone() };
+      } else {
+        const at = near(center, -2.8, 2.4);
+        const board = this.add("job_sign", at, { facing: middle, sink: 0.05 });
+        tint(board, "SignBoard", job === "posters" ? "#f7d9a8" : "#cfe8c4");
+        this.colliders.push({ pos: board.position.clone(), radius: 0.35 });
+        this.reserve(at, 1);
+        sign = { obj: board, pos: board.localToWorld(new THREE.Vector3(0, 0, 1.0)) };
+      }
+      if (job === "posters") {
+        // Lampposts between the houses, to staple LOST CAT posters on.
+        for (let i = 0; i < count; i++) {
+          const a = gap + (i / count) * Math.PI * 2;
+          const dir = near(center, Math.cos(a) * 5.6, Math.sin(a) * 5.6);
+          const post = this.add("lamp_post", dir, { facing: middle, sink: 0.05 });
+          this.colliders.push({ pos: post.position.clone(), radius: 0.18 });
+          this.reserve(dir, 0.6);
+          this.jobs.posts.push({
+            obj: post,
+            pos: post.localToWorld(new THREE.Vector3(0, 0, 0.8)),
+            mount: post.localToWorld(new THREE.Vector3(0, 1.45, 0.075)),
+            facing: post.localToWorld(new THREE.Vector3(0, 1.45, 2)),
+          });
+        }
+      }
+      this.villages.push({ name, center, job, sign });
       this.bench(near(center, 1.5, 1.5), point(near(center, 6, 6)));
       this.prop("lamp_post", near(center, -1.2, 0.8), 0.15);
       this.bin(near(center, 0.2, -2.2));
