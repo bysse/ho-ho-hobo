@@ -15,6 +15,10 @@ play: build
 build: install
     npm run build
 
+# Build for GitHub Pages and push dist/ to the release branch: `just deploy`, `just deploy --no-push`, `just deploy --base /x/`
+deploy *args: install
+    scripts/deploy.sh {{args}}
+
 # Regenerate models with Blender: `just models` for all, `just models santa tree` for some
 models *names:
     blender --background --python blender/make_models.py -- {{names}}
