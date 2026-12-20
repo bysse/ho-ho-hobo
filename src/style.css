@@ -96,6 +96,15 @@ body.touch .toast { font-size: 13px; padding: 6px 12px; }
 #countdown { font-size: 13px; font-weight: 700; color: var(--red); white-space: nowrap; max-height: 0; opacity: 0; overflow: hidden; transition: max-height 0.6s, opacity 0.6s; }
 #calendar.morning #countdown { max-height: 22px; opacity: 1; }
 
+/* Delivery target: over the house, or pinned to the screen edge pointing the way */
+#deliver-mark { position: fixed; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+#deliver-mark .dm-icon { font-size: 34px; line-height: 1; filter: drop-shadow(0 0 8px rgba(255, 211, 78, 0.9)); animation: bob 1.2s ease-in-out infinite; }
+#deliver-mark .dm-text { margin-top: 2px; background: rgba(255, 248, 239, 0.92); padding: 2px 10px; border-radius: 10px; font-weight: 800; font-size: 13px; white-space: nowrap; box-shadow: 0 3px 0 rgba(0,0,0,0.15); }
+#deliver-mark .dm-arrow { display: none; }
+#deliver-mark.edge { transform: translate(-50%, -50%); }
+#deliver-mark.edge .dm-arrow { display: block; position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -10px 0 0 -13px; border: 13px solid transparent; border-bottom: 20px solid var(--gold); border-top: 0; filter: drop-shadow(0 2px 1px rgba(0,0,0,0.45)); font-size: 0; }
+@keyframes bob { 50% { transform: translateY(-5px); } }
+
 /* Firewood meter, floating over the campfire */
 #fire-label { position: fixed; transform: translate(-50%, -100%); background: rgba(255, 248, 239, 0.9); padding: 3px 10px 5px; border-radius: 12px; font-weight: 800; font-size: 14px; text-align: center; box-shadow: 0 3px 0 rgba(0,0,0,0.15); white-space: nowrap; }
 #fire-label .fbar { width: 56px; height: 5px; border-radius: 999px; background: rgba(42, 36, 51, 0.15); margin-top: 3px; overflow: hidden; }

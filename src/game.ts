@@ -7,7 +7,7 @@ import { Favours } from "./favours";
 import { Finale } from "./finale";
 import { Minimap } from "./minimap";
 import { Intro, STAND_POS } from "./intro";
-import { Planet, surfaceDistance, toTangent } from "./planet";
+import { Planet, PLANET_RADIUS, surfaceDistance, toTangent } from "./planet";
 import { Player } from "./player";
 import { Sky } from "./sky";
 import { TouchControls } from "./touch";
@@ -116,6 +116,9 @@ interface Find {
   tookLine: string;
   leftLine: string;
 }
+
+/** The light column over the delivery house, tall enough to see from most of the planet. */
+const BEACON_HEIGHT = 60;
 
 const BIN_FOOD: Array<{ icon: string; text: string; line: string }> = [
   { icon: "🍬", text: "Half a candy cane. Only slightly licked.", line: "Minty. Mostly." },
@@ -284,7 +287,7 @@ export class Game {
     world.folk.onStep = (pos) => this.audio.folkStep(1 - this.player.pos.distanceTo(pos) / 12);
 
     this.beacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.35, 0.35, 16, 8, 1, true),
+      new THREE.CylinderGeometry(0.45, 0.45, BEACON_HEIGHT, 8, 1, true), // tall enough to peek over the horizon
       new THREE.MeshBasicMaterial({ color: "#ffd34e", transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     );
     this.beacon.visible = false;
@@ -1414,7 +1417,7 @@ export class Game {
     this.beacon.visible = !!this.delivery;
     if (this.delivery) {
       const up = this.delivery.house.pos.clone().normalize();
-      this.beacon.position.copy(this.delivery.house.pos).addScaledVector(up, 8);
+      this.beacon.position.copy(this.delivery.house.pos).addScaledVector(up, BEACON_HEIGHT / 2);
       this.beacon.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
       (this.beacon.material as THREE.MeshBasicMaterial).opacity = 0.25 + Math.sin(this.elapsed * 3) * 0.1;
     }
@@ -1430,12 +1433,45 @@ export class Game {
     document.getElementById("look-hint")!.classList.toggle("hidden", !hint);
     this.hud.setInfo(s.hours, showCountdown(s.day, s.hours) ? countdown(s.day) : null, s.coins, s.sticks, MAX_STICKS);
     this.updateFireLabel();
+    this.updateDeliveryMarker();
     const cans = document.getElementById("cans")!;
     cans.textContent = `🥫 ${s.cans}/${MAX_CANS}`;
     cans.classList.toggle("hidden", s.cans === 0);
     document.getElementById("sticks")!.classList.toggle("hidden", s.sticks === 0);
     // The controls line is only needed until you've got the hang of it.
     document.getElementById("help")!.classList.toggle("hidden", this.elapsed > 60);
+  }
+
+  /**
+   * Where the parcel goes: a 🎁 tag over the house when it's in view, otherwise pinned
+   * to the screen edge on the side to walk towards (the planet often hides the house).
+   */
+  private updateDeliveryMarker(): void {
+    const d = this.delivery;
+    if (!d || this.busy) return this.hud.setDeliveryMarker(null);
+    const house = d.house.pos;
+    const up = house.clone().normalize();
+    const meters = Math.round(surfaceDistance(house, this.player.pos));
+    const target = house.clone().addScaledVector(up, 3.2);
+    const cam = this.camera.position;
+    // Hidden if the line of sight dips into the planet.
+    const ray = target.clone().sub(cam);
+    const t = THREE.MathUtils.clamp(-cam.dot(ray) / ray.lengthSq(), 0, 1);
+    const hidden = cam.clone().addScaledVector(ray, t).length() < PLANET_RADIUS - 0.3;
+    const p = target.clone().project(this.camera);
+    if (!hidden && p.z < 1 && Math.abs(p.x) < 0.92 && Math.abs(p.y) < 0.88) {
+      return this.hud.setDeliveryMarker({ x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, angle: null, text: `${d.house.family} · ${meters} m` });
+    }
+    // Off screen or over the horizon: which way to walk, as seen from the camera.
+    const pu = this.player.up;
+    const way = house.clone().sub(this.player.pos);
+    way.addScaledVector(pu, -way.dot(pu));
+    const right = new THREE.Vector3().crossVectors(this.camFwd, pu);
+    const angle = Math.atan2(way.dot(right), way.dot(this.camFwd)); // 0 = straight ahead (screen up)
+    // On an ellipse inside the screen, so it stays clear of the clock and the corner panels.
+    const rx = innerWidth / 2 - 90;
+    const ry = innerHeight / 2 - 95;
+    this.hud.setDeliveryMarker({ x: innerWidth / 2 + Math.sin(angle) * rx, y: innerHeight / 2 - Math.cos(angle) * ry, angle, text: `${meters} m` });
   }
 
   /** The firewood meter floats over the campfire while it's near and on screen. */

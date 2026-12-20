@@ -66,6 +66,20 @@ export class Hud {
     }
   }
 
+  /** The 🎁 delivery tag; `angle` (radians, 0 = up) means it's pinned to the screen edge and points that way. */
+  setDeliveryMarker(m: { x: number; y: number; angle: number | null; text: string } | null): void {
+    const el = $("deliver-mark");
+    el.classList.toggle("hidden", !m);
+    if (!m) return;
+    el.style.left = `${m.x}px`;
+    el.style.top = `${m.y}px`;
+    el.classList.toggle("edge", m.angle !== null);
+    const arrow = el.querySelector(".dm-arrow") as HTMLElement;
+    if (m.angle !== null) arrow.style.transform = `rotate(${m.angle}rad) translateY(-44px)`;
+    const text = el.querySelector(".dm-text")!;
+    if (text.textContent !== m.text) text.textContent = m.text;
+  }
+
   /** A little hop on a counter chip instead of a toast. */
   bump(id: "sticks" | "cans" | "coins"): void {
     const el = $(id);
