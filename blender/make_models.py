@@ -1,0 +1,529 @@
+"""Generate every low-poly model for Ho Ho Hobo and export each as a GLB.
+
+Run headless:  blender --background --python blender/make_models.py
+Optionally pass names to build a subset:  ... --python blender/make_models.py -- santa tree
+
+Conventions (Blender space): Z is up, models face -Y (the glTF exporter turns
+that into +Y up / +Z forward for three.js). 1 unit is about 1 metre; Santa is
+about 1.6 tall. Parts that animate are separate objects whose origin sits on
+their pivot (hips, shoulders, neck), named so the game can find them.
+"""
+
+import math
+import os
+import random
+import sys
+
+import bpy
+from mathutils import Matrix, Vector, noise
+
+OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", "models"))
+
+# Shared palette, sRGB hex. Material names are stable: the game recolours some by name.
+PALETTE = {
+    "SantaRed": "#d62f3a",
+    "Fur": "#f7f3ec",
+    "Skin": "#f5c6a5",
+    "Cheek": "#f08f8f",
+    "Black": "#2a2433",
+    "Gold": "#f2c14e",
+    "Patch": "#8b6a4a",
+    "PatchB": "#5f8fb4",
+    "Boot": "#3b2f2f",
+    "Wood": "#8a5a3b",
+    "WoodDark": "#5e3b27",
+    "Pine": "#2f7d5b",
+    "PineLight": "#3f9a6e",
+    "Snow": "#eef5fb",
+    "Snow2": "#dbe8f4",
+    "Snow3": "#c9dcee",
+    "Grass": "#a9cf9a",
+    "Ice": "#9fd3e6",
+    "Stone": "#8d93a3",
+    "StoneDark": "#6c7283",
+    "Cardboard": "#c79a62",
+    "CardboardDark": "#a87d4a",
+    "Newspaper": "#d9d6cc",
+    "Wall": "#e8a87c",
+    "Roof": "#b5485d",
+    "Door": "#6b4a3a",
+    "Window": "#ffd77a",
+    "Metal": "#9aa3ad",
+    "MetalDark": "#5d6670",
+    "Present": "#4f9fd6",
+    "Ribbon": "#ffd34e",
+    "Shop": "#8e6cc4",
+    "Depot": "#3f8f6b",
+    "Awning": "#ef6f6c",
+    "Mug": "#f2f2f2",
+    "Cocoa": "#6b3e26",
+    "Reindeer": "#9b6a43",
+    "ReindeerLight": "#d8b48a",
+    "Antler": "#efe0c4",
+    "Bag": "#5b7fc4",
+    "BagInner": "#f0c75e",
+    "Carrot": "#f08a24",
+}
+EMISSIVE = {"Window": 1.5, "Flame": 4.0, "FlameCore": 5.0, "Ember": 2.0}
+PALETTE.update({"Flame": "#ff8a2a", "FlameCore": "#ffe066", "Ember": "#ff5a2a"})
+
+
+def srgb_to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def hex_to_linear(h):
+    h = h.lstrip("#")
+    return tuple(srgb_to_linear(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))
+
+
+def material(name):
+    m = bpy.data.materials.get(name)
+    if m:
+        return m
+    m = bpy.data.materials.new(name)
+    try:
+        m.use_nodes = True  # deprecated (always on) in newer Blender
+    except Exception:
+        pass
+    nodes = m.node_tree.nodes
+    bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+        out = next((n for n in nodes if n.type == "OUTPUT_MATERIAL"), None) or nodes.new("ShaderNodeOutputMaterial")
+        m.node_tree.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    col = (*hex_to_linear(PALETTE[name]), 1.0)
+    bsdf.inputs["Base Color"].default_value = col
+    bsdf.inputs["Roughness"].default_value = 0.85
+    bsdf.inputs["Metallic"].default_value = 0.3 if name in ("Gold", "Metal") else 0.0
+    if name in EMISSIVE:
+        bsdf.inputs["Emission Color"].default_value = col
+        bsdf.inputs["Emission Strength"].default_value = EMISSIVE[name]
+    m.diffuse_color = col
+    return m
+
+
+PRIMS = {
+    "cube": lambda kw: bpy.ops.mesh.primitive_cube_add(size=kw.pop("size", 1.0)),
+    "cyl": lambda kw: bpy.ops.mesh.primitive_cylinder_add(
+        vertices=kw.pop("v", 8), radius=kw.pop("r", 0.5), depth=kw.pop("d", 1.0)),
+    "cone": lambda kw: bpy.ops.mesh.primitive_cone_add(
+        vertices=kw.pop("v", 8), radius1=kw.pop("r1", 0.5), radius2=kw.pop("r2", 0.0), depth=kw.pop("d", 1.0)),
+    "sphere": lambda kw: bpy.ops.mesh.primitive_uv_sphere_add(
+        segments=kw.pop("seg", 10), ring_count=kw.pop("rings", 6), radius=kw.pop("r", 0.5)),
+    "ico": lambda kw: bpy.ops.mesh.primitive_ico_sphere_add(
+        subdivisions=kw.pop("sub", 1), radius=kw.pop("r", 0.5)),
+    "torus": lambda kw: bpy.ops.mesh.primitive_torus_add(
+        major_radius=kw.pop("R", 0.5), minor_radius=kw.pop("r", 0.1),
+        major_segments=kw.pop("seg", 12), minor_segments=kw.pop("mseg", 6)),
+}
+
+
+def add(kind, mat, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), jitter=0.0, **kw):
+    """Add a primitive with one material. rot is in degrees."""
+    PRIMS[kind](kw)
+    assert not kw, f"unused args {kw}"
+    o = bpy.context.active_object
+    o.location = loc
+    o.rotation_euler = tuple(math.radians(a) for a in rot)
+    o.scale = scale if isinstance(scale, (tuple, list)) else (scale, scale, scale)
+    o.data.materials.append(material(mat))
+    if jitter:
+        for v in o.data.vertices:
+            v.co += Vector((random.uniform(-jitter, jitter) for _ in range(3)))
+    return o
+
+
+def join(objs, name, pivot=(0, 0, 0)):
+    """Merge objects into one mesh named `name` whose origin sits at `pivot`."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    o = bpy.context.view_layer.objects.active
+    o.name = name
+    o.data.name = name
+    o.data.transform(o.matrix_world)
+    o.matrix_world = Matrix.Identity(4)
+    o.data.transform(Matrix.Translation(-Vector(pivot)))
+    o.location = pivot
+    return o
+
+
+def mirror_x(objs):
+    """Duplicate-free helper: returns location tuples mirrored on X."""
+    return [(-x, y, z) for (x, y, z) in objs]
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    random.seed(7)
+
+
+def export(name):
+    os.makedirs(OUT, exist_ok=True)
+    bpy.ops.object.select_all(action="SELECT")
+    path = os.path.join(OUT, name + ".glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True)
+    print(f"[models] wrote {path}")
+
+
+# --------------------------------------------------------------------------- characters
+
+def santa():
+    # Legs: pivot at the hip so the game can swing them.
+    for side, nm in ((-1, "LegL"), (1, "LegR")):
+        x = 0.14 * side
+        leg = add("cyl", "SantaRed", loc=(x, 0, 0.36), v=7, r=0.11, d=0.36)
+        boot = add("cube", "Boot", loc=(x, -0.05, 0.1), scale=(0.24, 0.34, 0.2))
+        cuff = add("cyl", "Fur", loc=(x, 0, 0.21), v=7, r=0.13, d=0.07)
+        join([leg, boot, cuff], nm, pivot=(x, 0, 0.55))
+
+    body = add("cone", "SantaRed", loc=(0, 0, 0.85), v=9, r1=0.41, r2=0.29, d=0.64)
+    belly = add("sphere", "SantaRed", loc=(0, -0.08, 0.78), seg=9, rings=6, r=0.34)
+    trim = add("cyl", "Fur", loc=(0, 0, 0.55), v=9, r=0.43, d=0.09)
+    belt = add("cyl", "Black", loc=(0, -0.01, 0.8), v=9, r=0.4, d=0.09, scale=(1, 1.08, 1))
+    buckle = add("cube", "Gold", loc=(0, -0.42, 0.8), scale=(0.15, 0.05, 0.12))
+    buckle_hole = add("cube", "Black", loc=(0, -0.44, 0.8), scale=(0.07, 0.02, 0.05))
+    collar = add("torus", "Fur", loc=(0, 0, 1.16), R=0.24, r=0.07, seg=10, mseg=5)
+    # Patches: he's broke, the suit is mended.
+    patch1 = add("cube", "Patch", loc=(0.26, -0.24, 0.98), rot=(0, 0, 45), scale=(0.13, 0.03, 0.12))
+    patch2 = add("cube", "PatchB", loc=(-0.2, -0.32, 0.62), rot=(0, 0, -30), scale=(0.1, 0.03, 0.09))
+    join([body, belly, trim, belt, buckle, buckle_hole, collar, patch1, patch2], "Body")
+
+    for side, nm in ((-1, "ArmL"), (1, "ArmR")):
+        x = 0.36 * side
+        arm = add("cyl", "SantaRed", loc=(x + 0.04 * side, 0, 0.92), rot=(0, -12 * side, 0), v=7, r=0.085, d=0.42)
+        cuff = add("cyl", "Fur", loc=(x + 0.08 * side, 0, 0.72), rot=(0, -12 * side, 0), v=7, r=0.1, d=0.06)
+        hand = add("ico", "Skin", loc=(x + 0.09 * side, 0, 0.64), sub=1, r=0.085)
+        join([arm, cuff, hand], nm, pivot=(x, 0, 1.1))
+
+    head = add("sphere", "Skin", loc=(0, 0, 1.4), seg=10, rings=7, r=0.25)
+    beard = add("cone", "Fur", loc=(0, -0.1, 1.23), rot=(-12, 0, 0), v=8, r1=0.04, r2=0.27, d=0.36)
+    beard_top = add("sphere", "Fur", loc=(0, -0.06, 1.33), seg=8, rings=5, r=0.24, scale=(1, 0.85, 0.75))
+    nose = add("ico", "Cheek", loc=(0, -0.26, 1.42), sub=1, r=0.065)
+    eyes = [add("ico", "Black", loc=(0.09 * s, -0.215, 1.5), sub=1, r=0.045) for s in (-1, 1)]
+    cheeks = [add("ico", "Cheek", loc=(0.15 * s, -0.18, 1.41), sub=1, r=0.05, scale=(1, 0.6, 0.8)) for s in (-1, 1)]
+    stache = [add("ico", "Fur", loc=(0.08 * s, -0.25, 1.36), rot=(0, 15 * s, 0), sub=1, r=0.07, scale=(1.5, 0.7, 0.6))
+              for s in (-1, 1)]
+    brows = [add("cube", "Fur", loc=(0.09 * s, -0.23, 1.56), rot=(0, -10 * s, 0), scale=(0.09, 0.03, 0.025))
+             for s in (-1, 1)]
+    hair = add("sphere", "Fur", loc=(0, 0.05, 1.42), seg=10, rings=6, r=0.26, scale=(1.02, 1, 0.9))
+    bald = add("sphere", "Skin", loc=(0, -0.01, 1.5), seg=10, rings=6, r=0.235)
+    join([head, beard, beard_top, nose, *eyes, *cheeks, *stache, *brows, hair, bald], "Head", pivot=(0, 0, 1.15))
+
+
+def santa_hat():
+    # Built in Santa's world space; the game parents it to Head and offsets by the neck pivot.
+    brim = add("torus", "Fur", loc=(0, 0.02, 1.6), rot=(-8, 0, 0), R=0.23, r=0.065, seg=12, mseg=5)
+    cone = add("cone", "SantaRed", loc=(0.04, 0.06, 1.83), rot=(-10, 18, 0), v=9, r1=0.24, r2=0.03, d=0.48)
+    pom = add("ico", "Fur", loc=(0.12, 0.1, 2.06), sub=1, r=0.08)
+    join([brim, cone, pom], "Hat")
+
+
+def reindeer():
+    body = add("sphere", "Reindeer", loc=(0, 0, 0.85), seg=10, rings=6, r=0.45, scale=(0.75, 1.3, 0.75))
+    belly = add("sphere", "ReindeerLight", loc=(0, 0, 0.75), seg=8, rings=5, r=0.36, scale=(0.7, 1.15, 0.6))
+    legs = []
+    for x in (-0.18, 0.18):
+        for y in (-0.35, 0.35):
+            legs.append(add("cyl", "Reindeer", loc=(x, y, 0.35), v=6, r=0.07, d=0.6))
+            legs.append(add("cyl", "Black", loc=(x, y, 0.06), v=6, r=0.08, d=0.12))
+    neck = add("cyl", "Reindeer", loc=(0, -0.55, 1.2), rot=(-35, 0, 0), v=7, r=0.14, d=0.5)
+    head = add("sphere", "Reindeer", loc=(0, -0.72, 1.45), seg=9, rings=6, r=0.22, scale=(0.9, 1.2, 0.9))
+    snout = add("sphere", "ReindeerLight", loc=(0, -0.92, 1.4), seg=8, rings=5, r=0.13)
+    nose = add("ico", "Black", loc=(0, -1.04, 1.42), sub=1, r=0.05)
+    eyes = [add("ico", "Black", loc=(0.1 * s, -0.86, 1.52), sub=1, r=0.03) for s in (-1, 1)]
+    ears = [add("cone", "Reindeer", loc=(0.2 * s, -0.66, 1.58), rot=(0, 70 * s, 0), v=5, r1=0.06, r2=0, d=0.18)
+            for s in (-1, 1)]
+    antlers = []
+    for s in (-1, 1):
+        antlers.append(add("cyl", "Antler", loc=(0.12 * s, -0.66, 1.78), rot=(0, 25 * s, 0), v=5, r=0.025, d=0.36))
+        antlers.append(add("cyl", "Antler", loc=(0.24 * s, -0.66, 1.92), rot=(0, 70 * s, 0), v=5, r=0.02, d=0.2))
+        antlers.append(add("cyl", "Antler", loc=(0.17 * s, -0.72, 1.9), rot=(-30, 0, 0), v=5, r=0.02, d=0.16))
+    tail = add("ico", "ReindeerLight", loc=(0, 0.6, 1.0), sub=1, r=0.09)
+    harness = add("torus", "SantaRed", loc=(0, -0.38, 0.92), rot=(90, 0, 0), R=0.32, r=0.04, seg=10, mseg=4,
+                  scale=(1, 1, 1))
+    bell = add("ico", "Gold", loc=(0, -0.62, 0.95), sub=1, r=0.06)
+    join([body, belly, *legs, neck, head, snout, nose, *eyes, *ears, *antlers, tail, harness, bell], "Reindeer")
+
+
+# --------------------------------------------------------------------------- props
+
+def sleigh():
+    base = add("cube", "SantaRed", loc=(0, 0.05, 0.45), scale=(0.9, 1.4, 0.3))
+    back = add("cube", "SantaRed", loc=(0, 0.62, 0.75), rot=(-10, 0, 0), scale=(0.9, 0.25, 0.55))
+    front = add("cube", "SantaRed", loc=(0, -0.62, 0.6), rot=(25, 0, 0), scale=(0.9, 0.2, 0.35))
+    trim = add("cube", "Gold", loc=(0, 0.05, 0.62), scale=(0.94, 1.44, 0.05))
+    seat = add("cube", "Fur", loc=(0, 0.35, 0.63), scale=(0.8, 0.45, 0.08))
+    parts = [base, back, front, trim, seat]
+    for x in (-0.42, 0.42):
+        parts.append(add("cube", "Gold", loc=(x, 0.0, 0.08), scale=(0.07, 1.8, 0.06)))
+        parts.append(add("torus", "Gold", loc=(x, -0.9, 0.22), rot=(0, 90, 0), R=0.15, r=0.035, seg=8, mseg=4))
+        for y in (-0.4, 0.45):
+            parts.append(add("cyl", "Gold", loc=(x, y, 0.22), v=5, r=0.03, d=0.28))
+    join(parts, "Sleigh")
+
+
+def sleeping_bag():
+    bag = add("cube", "Bag", loc=(0, 0, 0.13), scale=(0.75, 1.7, 0.24), jitter=0.02)
+    fold = add("cube", "BagInner", loc=(0, -0.62, 0.27), rot=(8, 0, 0), scale=(0.76, 0.35, 0.06))
+    pillow = add("cube", "Fur", loc=(0, -0.68, 0.3), scale=(0.5, 0.3, 0.12), jitter=0.02)
+    join([bag, fold, pillow], "SleepingBag")
+
+
+def box_bed():
+    # Santa's current home: an old cardboard box with a newspaper blanket.
+    parts = [
+        add("cube", "Cardboard", loc=(0, 0, 0.03), scale=(1.0, 1.9, 0.06)),
+        add("cube", "Cardboard", loc=(-0.5, 0, 0.35), scale=(0.05, 1.9, 0.7)),
+        add("cube", "Cardboard", loc=(0.5, 0, 0.35), scale=(0.05, 1.9, 0.7)),
+        add("cube", "CardboardDark", loc=(0, 0.95, 0.35), scale=(1.0, 0.05, 0.7)),
+        add("cube", "Cardboard", loc=(0, 0.3, 0.72), scale=(1.04, 1.3, 0.05)),
+        add("cube", "CardboardDark", loc=(0.38, -0.72, 0.62), rot=(0, -50, 0), scale=(0.5, 0.5, 0.04)),
+        add("cube", "Newspaper", loc=(0, -0.2, 0.1), rot=(0, 0, 4), scale=(0.8, 0.9, 0.04), jitter=0.02),
+        add("cube", "Black", loc=(0.15, -0.3, 0.125), rot=(0, 0, 4), scale=(0.4, 0.06, 0.01)),
+        add("cube", "Black", loc=(-0.1, -0.1, 0.125), rot=(0, 0, 4), scale=(0.3, 0.05, 0.01)),
+    ]
+    join(parts, "BoxBed")
+
+
+def campfire():
+    stones = []
+    for i in range(9):
+        a = i / 9 * math.tau
+        stones.append(add("ico", random.choice(["Stone", "StoneDark"]), loc=(math.cos(a) * 0.55, math.sin(a) * 0.55, 0.08),
+                          sub=1, r=0.13, scale=(1, 1, 0.7), jitter=0.025))
+    logs = [
+        add("cyl", "Wood", loc=(0, 0, 0.12), rot=(0, 80, 30), v=6, r=0.08, d=0.8),
+        add("cyl", "WoodDark", loc=(0, 0, 0.15), rot=(0, 80, -40), v=6, r=0.08, d=0.8),
+        add("cyl", "Wood", loc=(0, 0, 0.19), rot=(0, 80, 95), v=6, r=0.07, d=0.7),
+    ]
+    embers = add("ico", "Ember", loc=(0, 0, 0.1), sub=1, r=0.22, scale=(1, 1, 0.35))
+    join([*stones, *logs, embers], "FirePit")
+    outer = add("cone", "Flame", loc=(0, 0, 0.5), v=6, r1=0.3, r2=0, d=0.75, jitter=0.03)
+    inner = add("cone", "FlameCore", loc=(0, 0, 0.42), rot=(0, 0, 30), v=5, r1=0.17, r2=0, d=0.5)
+    join([outer, inner], "Flame", pivot=(0, 0, 0.15))
+
+
+def sticks():
+    parts = [
+        add("cyl", "Wood", loc=(0, 0, 0.05), rot=(0, 90, 20), v=5, r=0.04, d=0.7),
+        add("cyl", "WoodDark", loc=(0.05, 0.05, 0.08), rot=(0, 90, -25), v=5, r=0.035, d=0.6),
+        add("cyl", "Wood", loc=(-0.05, 0.02, 0.11), rot=(0, 90, 70), v=5, r=0.035, d=0.55),
+    ]
+    join(parts, "Sticks")
+
+
+def present():
+    box = add("cube", "Present", loc=(0, 0, 0.2), scale=(0.4, 0.4, 0.4))
+    lid = add("cube", "Present", loc=(0, 0, 0.42), scale=(0.44, 0.44, 0.08))
+    r1 = add("cube", "Ribbon", loc=(0, 0, 0.23), scale=(0.08, 0.45, 0.47))
+    r2 = add("cube", "Ribbon", loc=(0, 0, 0.23), scale=(0.45, 0.08, 0.47))
+    bows = [add("torus", "Ribbon", loc=(0.07 * s, 0, 0.52), rot=(90, 0, 30 * s), R=0.08, r=0.025, seg=8, mseg=4)
+            for s in (-1, 1)]
+    join([box, lid, r1, r2, *bows], "Present")
+
+
+def trash_bin():
+    can = add("cyl", "Metal", loc=(0, 0, 0.4), v=9, r=0.3, d=0.8)
+    rim = add("cyl", "MetalDark", loc=(0, 0, 0.78), v=9, r=0.32, d=0.05)
+    bands = [add("cyl", "MetalDark", loc=(0, 0, z), v=9, r=0.305, d=0.04) for z in (0.25, 0.55)]
+    lid = add("cone", "Metal", loc=(0.05, 0.03, 0.86), rot=(8, 6, 0), v=9, r1=0.33, r2=0.05, d=0.12)
+    handle = add("torus", "MetalDark", loc=(0.06, 0.04, 0.93), rot=(90, 0, 0), R=0.07, r=0.02, seg=6, mseg=4)
+    fish = add("cone", "Stone", loc=(-0.2, -0.18, 0.84), rot=(0, 80, 30), v=4, r1=0.06, r2=0.0, d=0.18)
+    join([can, rim, *bands, lid, handle, fish], "Bin")
+
+
+# --------------------------------------------------------------------------- nature
+
+def pine_tree():
+    trunk = add("cyl", "WoodDark", loc=(0, 0, 0.4), v=6, r=0.15, d=0.8)
+    tiers = []
+    for i, (z, r, d) in enumerate(((1.0, 1.0, 1.1), (1.6, 0.78, 0.95), (2.15, 0.55, 0.8))):
+        tiers.append(add("cone", "Pine" if i % 2 == 0 else "PineLight", loc=(0, 0, z), rot=(0, 0, i * 20), v=7,
+                         r1=r, r2=0, d=d, jitter=0.04))
+        tiers.append(add("cone", "Snow", loc=(0, 0, z + d * 0.22), rot=(0, 0, i * 20), v=7, r1=r * 0.58, r2=0,
+                         d=d * 0.56, jitter=0.02))
+    join([trunk, *tiers], "Tree")
+
+
+def rock():
+    r = add("ico", "Stone", sub=1, r=0.6, scale=(1.2, 1, 0.8), jitter=0.12, loc=(0, 0, 0.25))
+    cap = add("ico", "Snow", sub=1, r=0.42, scale=(1.1, 0.9, 0.35), jitter=0.05, loc=(0.05, 0, 0.6))
+    join([r, cap], "Rock")
+
+
+def bush():
+    parts = [add("ico", "Pine" if i % 2 else "PineLight", loc=(x, y, 0.3), sub=1, r=rr, jitter=0.05)
+             for i, (x, y, rr) in enumerate(((0, 0, 0.45), (0.35, 0.1, 0.32), (-0.3, -0.1, 0.34)))]
+    parts.append(add("ico", "Snow", loc=(0, 0, 0.62), sub=1, r=0.28, scale=(1.2, 1, 0.4)))
+    parts += [add("ico", "SantaRed", loc=(x, -0.38, z), sub=1, r=0.05) for x, z in ((0.1, 0.35), (-0.15, 0.25), (0.3, 0.3))]
+    join(parts, "Bush")
+
+
+def snowman():
+    parts = [
+        add("sphere", "Snow", loc=(0, 0, 0.4), seg=10, rings=7, r=0.45),
+        add("sphere", "Snow", loc=(0, 0, 1.0), seg=10, rings=7, r=0.32),
+        add("sphere", "Snow", loc=(0, 0, 1.45), seg=10, rings=7, r=0.22),
+        add("cone", "Carrot", loc=(0, -0.3, 1.45), rot=(90, 0, 0), v=6, r1=0.05, r2=0, d=0.22),
+        add("cyl", "Black", loc=(0, 0, 1.7), v=8, r=0.15, d=0.22),
+        add("cyl", "Black", loc=(0, 0, 1.6), v=8, r=0.24, d=0.03),
+        add("torus", "SantaRed", loc=(0, 0, 1.26), R=0.2, r=0.05, seg=10, mseg=4),
+        add("cube", "SantaRed", loc=(0.12, -0.2, 1.1), rot=(0, 20, 0), scale=(0.08, 0.04, 0.3)),
+        add("cyl", "WoodDark", loc=(0.45, 0, 1.15), rot=(0, 60, 0), v=4, r=0.025, d=0.5),
+        add("cyl", "WoodDark", loc=(-0.45, 0, 1.15), rot=(0, -60, 0), v=4, r=0.025, d=0.5),
+    ]
+    parts += [add("ico", "Black", loc=(0.08 * s, -0.19, 1.52), sub=1, r=0.03) for s in (-1, 1)]
+    parts += [add("ico", "Black", loc=(0, -0.3, z), sub=1, r=0.035) for z in (0.95, 1.05)]
+    join(parts, "Snowman")
+
+
+# --------------------------------------------------------------------------- buildings
+
+def house_shell(wall, w=2.2, d=2.0, h=1.6, roof="Roof"):
+    parts = [
+        add("cube", wall, loc=(0, 0, h / 2), scale=(w, d, h)),
+        # Gable roof: a rotated square prism.
+        add("cyl", roof, loc=(0, 0, h + 0.05), rot=(90, 0, 0), v=4, r=w * 0.6, d=d + 0.4, scale=(1, 0.62, 1)),
+        add("cyl", "Snow", loc=(0, 0, h + 0.18), rot=(90, 0, 0), v=4, r=w * 0.5, d=d + 0.44, scale=(1, 0.5, 1)),
+        add("cube", "Door", loc=(0, -d / 2 - 0.01, 0.5), scale=(0.5, 0.06, 1.0)),
+        add("ico", "Gold", loc=(0.15, -d / 2 - 0.06, 0.5), sub=1, r=0.04),
+        add("cube", "Snow", loc=(0, 0, 0.04), scale=(w + 0.3, d + 0.3, 0.08)),
+    ]
+    for x in (-w * 0.3, w * 0.3):
+        parts.append(add("cube", "Window", loc=(x, -d / 2 - 0.01, 1.0), scale=(0.4, 0.05, 0.4)))
+        parts.append(add("cube", "WoodDark", loc=(x, -d / 2 - 0.03, 1.0), scale=(0.46, 0.03, 0.06)))
+    return parts
+
+
+def house():
+    parts = house_shell("Wall")
+    parts.append(add("cube", "Stone", loc=(0.6, 0.4, 2.0), scale=(0.3, 0.3, 0.8)))
+    parts.append(add("cube", "Snow", loc=(0.6, 0.4, 2.42), scale=(0.34, 0.34, 0.06)))
+    # Mailbox out front: the delivery target.
+    parts.append(add("cyl", "WoodDark", loc=(1.0, -1.6, 0.45), v=5, r=0.05, d=0.9))
+    parts.append(add("cube", "Present", loc=(1.0, -1.6, 0.95), scale=(0.28, 0.42, 0.24)))
+    parts.append(add("cube", "SantaRed", loc=(1.16, -1.55, 1.05), scale=(0.03, 0.05, 0.22)))
+    join(parts, "House")
+
+
+def cabin():
+    # Santa's old home, the final buy-back.
+    parts = house_shell("Wood", w=2.8, d=2.4, h=1.8)
+    for z in (0.3, 0.7, 1.1, 1.5):
+        parts.append(add("cyl", "WoodDark", loc=(0, -1.22, z), rot=(0, 90, 0), v=6, r=0.06, d=2.9))
+    parts.append(add("cube", "Stone", loc=(-0.8, 0.5, 2.3), scale=(0.4, 0.4, 0.9)))
+    parts.append(add("torus", "Pine", loc=(0, -1.3, 1.55), rot=(90, 0, 0), R=0.25, r=0.07, seg=10, mseg=5))
+    parts.append(add("ico", "SantaRed", loc=(0, -1.36, 1.32), sub=1, r=0.06))
+    parts.append(add("cube", "SantaRed", loc=(0, -1.25, 0.98), scale=(1.2, 0.05, 0.14)))
+    join(parts, "Cabin")
+
+
+def pawn_shop():
+    parts = house_shell("Shop", w=2.8, d=2.4, h=2.0, roof="Black")
+    parts.append(add("cube", "WoodDark", loc=(0, -1.25, 2.3), scale=(1.6, 0.08, 0.5)))
+    parts.append(add("cube", "Gold", loc=(0, -1.3, 2.3), scale=(1.4, 0.04, 0.36)))
+    # Three hanging gold balls: the classic pawnbroker sign.
+    parts.append(add("cyl", "MetalDark", loc=(1.35, -1.5, 2.2), rot=(90, 0, 0), v=5, r=0.03, d=0.6))
+    for x, z in ((1.25, 1.9), (1.45, 1.9), (1.35, 1.72)):
+        parts.append(add("ico", "Gold", loc=(x, -1.75, z), sub=2, r=0.1))
+    join(parts, "PawnShop")
+
+
+def depot():
+    parts = house_shell("Depot", w=3.0, d=2.4, h=1.9)
+    parts.append(add("cube", "Fur", loc=(0, -1.25, 1.55), scale=(1.4, 0.05, 0.3)))
+    # Big present on the roof shows what the depot is for.
+    parts.append(add("cube", "SantaRed", loc=(0, 0, 3.0), rot=(0, 0, 15), scale=(0.8, 0.8, 0.8)))
+    parts.append(add("cube", "Ribbon", loc=(0, 0, 3.0), rot=(0, 0, 15), scale=(0.16, 0.84, 0.84)))
+    parts.append(add("cube", "Ribbon", loc=(0, 0, 3.0), rot=(0, 0, 15), scale=(0.84, 0.16, 0.84)))
+    for x in (-0.95, 1.0):
+        parts.append(add("cube", "Present", loc=(x, -1.5, 0.22), rot=(0, 0, x * 20), scale=(0.4, 0.4, 0.4)))
+    join(parts, "Depot")
+
+
+def food_stand():
+    parts = [
+        add("cube", "Wood", loc=(0, 0, 0.5), scale=(1.8, 0.9, 1.0)),
+        add("cube", "WoodDark", loc=(0, -0.05, 1.03), scale=(1.95, 1.05, 0.08)),
+    ]
+    for x in (-0.85, 0.85):
+        for y in (-0.4, 0.4):
+            parts.append(add("cyl", "WoodDark", loc=(x, y, 1.5), v=5, r=0.04, d=1.0))
+    for i in range(6):
+        parts.append(add("cube", "Awning" if i % 2 == 0 else "Fur", loc=(-0.83 + i * 0.333, -0.15, 2.05),
+                         rot=(18, 0, 0), scale=(0.333, 1.3, 0.06)))
+    for x in (-0.5, 0.0, 0.5):
+        parts.append(add("cyl", "Mug", loc=(x, -0.25, 1.15), v=8, r=0.1, d=0.2))
+        parts.append(add("cyl", "Cocoa", loc=(x, -0.25, 1.25), v=8, r=0.085, d=0.02))
+    parts.append(add("cyl", "CardboardDark", loc=(0.75, -0.1, 1.1), v=10, r=0.18, d=0.06))
+    join(parts, "FoodStand")
+
+
+# --------------------------------------------------------------------------- planet
+
+PLANET_RADIUS = 24.0
+
+
+def planet():
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=PLANET_RADIUS)
+    o = bpy.context.active_object
+    o.name = o.data.name = "Planet"
+    mats = ["Snow", "Snow2", "Snow3", "Grass", "Ice"]
+    for m in mats:
+        o.data.materials.append(material(m))
+    for v in o.data.vertices:
+        n = v.co.normalized()
+        h = noise.noise(n * 2.2) * 0.55 + noise.noise(n * 5.0) * 0.18
+        v.co = n * (PLANET_RADIUS + h)
+    for p in o.data.polygons:
+        c = p.center.normalized()
+        g = noise.noise(c * 2.7 + Vector((3.1, 1.7, 0.4)))
+        ice = noise.noise(c * 3.3 + Vector((9.0, 2.0, 5.0)))
+        if g > 0.35:
+            p.material_index = 3
+        elif ice > 0.45:
+            p.material_index = 4
+        else:
+            p.material_index = random.choice((0, 0, 1, 2))
+
+
+MODELS = {
+    "planet": planet,
+    "santa": santa,
+    "santa_hat": santa_hat,
+    "reindeer": reindeer,
+    "sleigh": sleigh,
+    "sleeping_bag": sleeping_bag,
+    "box_bed": box_bed,
+    "campfire": campfire,
+    "sticks": sticks,
+    "present": present,
+    "bin": trash_bin,
+    "tree": pine_tree,
+    "rock": rock,
+    "bush": bush,
+    "snowman": snowman,
+    "house": house,
+    "cabin": cabin,
+    "pawn_shop": pawn_shop,
+    "depot": depot,
+    "food_stand": food_stand,
+}
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    names = argv or list(MODELS)
+    for name in names:
+        reset()
+        MODELS[name]()
+        export(name)
+
+
+if __name__ == "__main__":
+    main()

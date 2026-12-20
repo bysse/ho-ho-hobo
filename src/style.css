@@ -1,0 +1,88 @@
+:root {
+  --ink: #2a2433;
+  --paper: #fff8ef;
+  --red: #d62f3a;
+  --gold: #f2c14e;
+  --font: "Nunito", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #141a3a; font-family: var(--font); color: var(--ink); }
+#game { display: block; width: 100vw; height: 100vh; }
+.hidden { display: none !important; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+
+#stats { position: absolute; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 8px; }
+.stat { display: flex; align-items: center; gap: 8px; background: rgba(255, 248, 239, 0.85); padding: 6px 10px; border-radius: 999px; box-shadow: 0 3px 0 rgba(0,0,0,0.15); }
+.stat .icon { font-size: 20px; width: 24px; text-align: center; }
+.bar { width: 160px; height: 12px; border-radius: 999px; background: rgba(42, 36, 51, 0.15); overflow: hidden; }
+.fill { height: 100%; width: 100%; border-radius: 999px; transition: width 0.2s linear, background 0.3s; }
+#stat-warmth .fill { background: #f08a24; }
+#stat-hunger .fill { background: #c98a4b; }
+#stat-energy .fill { background: #7f8fe0; }
+.stat.low { animation: pulse 0.8s ease-in-out infinite alternate; }
+.stat.low .fill { background: var(--red) !important; }
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+#topright { position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#topright > div { background: rgba(255, 248, 239, 0.85); padding: 6px 14px; border-radius: 999px; font-weight: 800; box-shadow: 0 3px 0 rgba(0,0,0,0.15); }
+#coins { font-size: 22px; }
+
+#objective { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); background: rgba(42, 36, 51, 0.75); color: var(--paper); padding: 8px 18px; border-radius: 999px; font-weight: 700; max-width: 50vw; text-align: center; }
+#prompt { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--paper); padding: 10px 20px; border-radius: 14px; font-weight: 800; font-size: 18px; box-shadow: 0 4px 0 rgba(0,0,0,0.2); }
+#prompt kbd { background: var(--ink); color: var(--paper); border-radius: 6px; padding: 1px 8px; margin-right: 6px; font-family: var(--font); }
+#help { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,0.8); font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+
+#toasts { position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: 6px; }
+.toast { background: rgba(42, 36, 51, 0.85); color: var(--paper); padding: 8px 16px; border-radius: 12px; font-weight: 700; animation: toast 3.5s ease forwards; white-space: nowrap; }
+.toast.good { background: rgba(47, 125, 91, 0.92); }
+.toast.bad { background: rgba(214, 47, 58, 0.92); }
+@keyframes toast { 0% { opacity: 0; transform: translateY(10px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+.modal { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(20, 26, 58, 0.45); }
+.panel { background: var(--paper); border-radius: 22px; padding: 24px 28px; width: min(520px, 92vw); box-shadow: 0 8px 0 rgba(0,0,0,0.2); }
+.panel h2 { margin: 0 0 4px; }
+.panel.title { text-align: center; width: min(620px, 92vw); }
+.panel.title h1 { font-size: 56px; margin: 0 0 8px; color: var(--red); letter-spacing: 1px; text-shadow: 0 4px 0 rgba(0,0,0,0.12); }
+.story { line-height: 1.5; }
+.story.small { font-size: 14px; opacity: 0.8; }
+#title-buttons { display: flex; gap: 12px; justify-content: center; margin-top: 16px; }
+
+.btn { font-family: var(--font); font-weight: 800; font-size: 16px; border: none; border-radius: 12px; padding: 10px 20px; background: var(--red); color: white; cursor: pointer; box-shadow: 0 4px 0 #8f1d26; }
+.btn:hover { filter: brightness(1.08); }
+.btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #8f1d26; }
+.btn:disabled { background: #b9b3ae; box-shadow: 0 4px 0 #8c8580; cursor: default; }
+.btn.ghost { background: transparent; color: var(--ink); box-shadow: none; margin-top: 12px; }
+
+#shop-items { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.item { display: flex; align-items: center; gap: 12px; background: white; border-radius: 14px; padding: 10px 12px; }
+.item .key { font-weight: 800; opacity: 0.4; width: 14px; }
+.item .info { flex: 1; }
+.item .name { font-weight: 800; }
+.item .desc { font-size: 13px; opacity: 0.75; }
+.item.owned { opacity: 0.55; }
+
+#fade { position: fixed; inset: 0; background: #0b0e20; opacity: 0; pointer-events: none; transition: opacity 0.9s ease; display: flex; align-items: center; justify-content: center; }
+#fade.on { opacity: 1; pointer-events: all; }
+#fade-text { color: var(--paper); font-size: 28px; font-weight: 800; text-align: center; line-height: 1.5; }
+
+#topright #btn-mute { pointer-events: auto; }
+.round { font-family: var(--font); border: none; border-radius: 999px; background: rgba(255, 248, 239, 0.85); box-shadow: 0 3px 0 rgba(0,0,0,0.15); font-size: 20px; width: 44px; height: 44px; cursor: pointer; padding: 0; }
+
+/* Touch controls */
+#touch { position: fixed; inset: 0; pointer-events: none; }
+#stick-zone { position: absolute; left: 0; bottom: 0; width: 50vw; height: 70vh; pointer-events: auto; touch-action: none; }
+#stick-base { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(255, 248, 239, 0.25); border: 3px solid rgba(255, 248, 239, 0.6); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+#stick-base.on { opacity: 1; }
+#stick-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: rgba(255, 248, 239, 0.9); transform: translate(-50%, -50%); }
+.round.big { position: absolute; width: 76px; height: 76px; font-size: 34px; pointer-events: auto; touch-action: none; }
+#btn-action { right: 28px; bottom: 40px; background: rgba(242, 193, 78, 0.92); }
+#btn-run { right: 120px; bottom: 28px; width: 60px; height: 60px; font-size: 26px; }
+#btn-run.held { background: rgba(214, 47, 58, 0.85); }
+body.touch #help { display: none; }
+body.touch #prompt { bottom: 60px; font-size: 16px; padding: 8px 16px; }
+body.touch .bar { width: 110px; }
+body.touch #objective { max-width: 70vw; font-size: 14px; top: auto; bottom: 14px; }
+body.touch #toasts { bottom: auto; top: 12px; flex-direction: column; }
+body.touch .toast { font-size: 13px; padding: 6px 12px; }
