@@ -958,7 +958,7 @@ export class Game {
     this.s.coins += d.pay + tip;
     this.delivery = null;
     this.player.setCarrying(false);
-    this.audio.voice("merry");
+    if (Math.random() < 0.3) this.audio.voice("merry"); // only now and then, so it stays a treat
     setTimeout(() => this.audio.coin(), 750);
     this.hud.toast(tip ? `Ho ho ho! +🪙 ${d.pay} and a 🪙 ${tip} tip for speed!` : `Delivered! +🪙 ${d.pay}`, "good");
     this.save();

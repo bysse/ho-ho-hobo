@@ -146,7 +146,7 @@ export class Finale {
         this.delivered++;
         this.landed.push(d.obj);
         this.audio.coin();
-        if (this.delivered % 4 === 0) this.audio.voice("merry", 0.8); // now and then, not on every roof
+        if (this.delivered % 6 === 0) this.audio.voice("merry", 0.8); // now and then, not on every roof
         this.glow.position.copy(d.to).addScaledVector(up, 1.5);
         this.glowUntil = t + 1.2;
         this.caption.textContent = `🎁 ${this.delivered} / ${this.total}: Merry Christmas, ${d.house.family}!`;
