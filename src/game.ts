@@ -1413,7 +1413,8 @@ export class Game {
     this.hud.setMissions(missions);
     const target = missions.find((m) => m.pos)?.pos ?? null;
     const p = this.player;
-    this.minimap.draw(this.guideDt, p.pos, p.up, this.camFwd, target);
+    const cold = THREE.MathUtils.clamp((60 - this.s.warmth) / 40, 0, 1); // glows from warmth 60, full at 20
+    this.minimap.draw(this.guideDt, p.pos, p.up, this.camFwd, target, cold);
     this.beacon.visible = !!this.delivery;
     if (this.delivery) {
       const up = this.delivery.house.pos.clone().normalize();

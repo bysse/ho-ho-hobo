@@ -45,7 +45,8 @@ export class Minimap {
     add(world.bed.obj.position, "🛏️", 13);
   }
 
-  draw(dt: number, pos: THREE.Vector3, up: THREE.Vector3, forward: THREE.Vector3, target: THREE.Vector3 | null): void {
+  /** `cold` (0..1) makes the campfire glow and grow on the map, so the way home is easy to find. */
+  draw(dt: number, pos: THREE.Vector3, up: THREE.Vector3, forward: THREE.Vector3, target: THREE.Vector3 | null, cold = 0): void {
     this.time += dt;
     const ctx = this.ctx;
     const s = this.size;
@@ -100,13 +101,34 @@ export class Minimap {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const fire = this.world.fire;
-    const icons: Landmark[] = [...this.landmarks, { pos: fire.pos, icon: fire.flame.visible ? "🔥" : "🪵", size: 14 }];
+    const icons: Landmark[] = [...this.landmarks];
     if (this.world.cabin.obj.visible) icons.push({ pos: this.world.cabin.obj.position, icon: "🏡", size: 17 });
     for (const l of icons) {
       const [x, y, d] = project(l.pos);
       if (d > RANGE + 2) continue;
       ctx.font = `${l.size}px sans-serif`;
       ctx.fillText(l.icon, x, y);
+    }
+
+    // The campfire is always on the map: pinned to the rim when it's out of range, glowing when Santa is cold.
+    {
+      const [fx, fy, fd] = project(fire.pos);
+      const out = fd > RANGE - 6;
+      const a = Math.atan2(fy - c, fx - c);
+      const x = out ? c + Math.cos(a) * (r - 11) : fx;
+      const y = out ? c + Math.sin(a) * (r - 11) : fy;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+      if (cold > 0) {
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, 10 + cold * (8 + pulse * 6));
+        glow.addColorStop(0, `rgba(255, 150, 40, ${0.35 + cold * 0.45})`);
+        glow.addColorStop(1, "rgba(255, 150, 40, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(x, y, 30, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.font = `${Math.round(14 + cold * 6)}px sans-serif`;
+      ctx.fillText(fire.flame.visible ? "🔥" : "🪵", x, y);
     }
 
     // The mission target: a pulsing ring, or a pointer on the rim.
