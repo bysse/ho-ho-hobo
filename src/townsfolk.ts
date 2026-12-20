@@ -21,6 +21,8 @@ export interface Walker {
   giving: boolean;
   /** Last time Santa asked this elf for a coin, so they aren't pestered on every pass. */
   askedAt: number;
+  /** No comments on Santa's outfit from this elf until this time (game seconds). */
+  remarkAt: number;
   /** Goes out after dark too. */
   nightOwl: boolean;
   phase: number;
@@ -69,6 +71,7 @@ export class Townsfolk {
           lookAt: null,
           giving: false,
           askedAt: -999,
+          remarkAt: 0,
           nightOwl: n === 0,
           phase: rand() * 6,
           legL: part("LegL"),

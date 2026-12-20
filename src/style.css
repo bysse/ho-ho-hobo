@@ -139,8 +139,11 @@ body.touch .mission:nth-child(n+3) { display: none; }
 /* Intro speech bubble, anchored above Santa's head */
 #bubble { position: fixed; transform: translate(-50%, calc(-100% - 14px)); background: white; color: var(--ink); padding: 10px 16px; border-radius: 16px; font-weight: 800; font-size: 20px; white-space: nowrap; box-shadow: 0 4px 0 rgba(0,0,0,0.18); pointer-events: none; animation: pop 0.25s ease-out; }
 /* A child's wish, over their head */
-#kid-bubble { position: fixed; transform: translate(-50%, calc(-100% - 12px)); background: #fff6d8; color: var(--ink); padding: 7px 13px; border-radius: 14px; font-weight: 800; font-size: 15px; white-space: nowrap; box-shadow: 0 3px 0 rgba(0,0,0,0.16); pointer-events: none; animation: pop 0.25s ease-out; }
-#kid-bubble::after { content: ""; position: absolute; left: 50%; bottom: -10px; margin-left: -8px; border: 8px solid transparent; border-top-color: #fff6d8; border-bottom: 0; }
+#kid-bubble, #folk-bubble { position: fixed; transform: translate(-50%, calc(-100% - 12px)); background: #fff6d8; color: var(--ink); padding: 7px 13px; border-radius: 14px; font-weight: 800; font-size: 15px; white-space: nowrap; box-shadow: 0 3px 0 rgba(0,0,0,0.16); pointer-events: none; animation: pop 0.25s ease-out; }
+#kid-bubble::after, #folk-bubble::after { content: ""; position: absolute; left: 50%; bottom: -10px; margin-left: -8px; border: 8px solid transparent; border-top-color: #fff6d8; border-bottom: 0; }
+
+#folk-bubble { background: #eaf2ff; font-size: 14px; }
+#folk-bubble::after { border-top-color: #eaf2ff; }
 
 /* What Santa just dug out of a bin, over his head, with the choice */
 #find { position: fixed; transform: translate(-50%, calc(-100% - 14px)); background: white; color: var(--ink); padding: 12px 18px 12px; border-radius: 18px; text-align: center; box-shadow: 0 4px 0 rgba(0,0,0,0.18); pointer-events: none; animation: pop 0.3s ease-out; max-width: 340px; }

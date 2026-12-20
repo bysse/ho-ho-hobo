@@ -5,6 +5,7 @@ import { Hud, MissionCard, ShopEntry, ShopMenu } from "./hud";
 import { Flashback } from "./flashback";
 import { Favours } from "./favours";
 import { Kids, type Kid } from "./kids";
+import type { Walker } from "./townsfolk";
 import { OddJobs, type Shifts } from "./oddjobs";
 import { Finale } from "./finale";
 import { Minimap } from "./minimap";
@@ -221,6 +222,30 @@ const WISHES = [
 
 const SANTA_REPLIES = ["Ho ho ho! I'll see what I can do.", "Have you been good this year?", "Ho ho! Write it down for the elves!", "Ooh, a fine wish!"];
 
+/** What passers-by say about Santa's outfit, now and then. */
+const REMARKS = {
+  underpants: [
+    "Sir! It's minus twenty!",
+    "Mummy, why is that man in his pants?",
+    "Nice knees, grandpa!",
+    "I'm calling someone. I don't know who.",
+    "Put. It. Away.",
+    "Is this an art thing?",
+  ],
+  barefoot: ["No shoes? In THIS snow?", "Your toes are blue, mister.", "Hope you like frostbite!"],
+  paper: [
+    "Are those… shopping bags? On your feet?",
+    "Lovely shoes. Very… crinkly.",
+    "Rustle rustle, here comes Mr. Bags.",
+    "Paper boots? Bold choice in a blizzard.",
+    "My groceries came in those!",
+  ],
+  sack: ["Is he wearing a potato sack?", "Itchy trousers, mate?", "Nice sack. Very… roomy."],
+  poncho: ["Is that a bin bag?!", "Taking yourself out with the rubbish?", "Rubbish day is Tuesday, pal."],
+  cosy: ["Is that a TEA COSY on his head?", "Someone's missing their teapot.", "Cosy hat! …is that a tea cosy?"],
+  suit: ["Is that… SANTA?!", "Looking sharp, Mr. Claus!", "Ooh, someone's back on his feet!", "Love the suit, Santa!"],
+} as const;
+
 const BEG_SNARKS = ["An elf walks by: \"Get a job, Claus!\"", "A reindeer stares at you. Awkward.", "\"Aren't you… no, can't be.\""];
 
 interface Action {
@@ -267,6 +292,10 @@ export class Game {
   private readonly findCard = document.getElementById("find")!;
   private readonly bubble = document.getElementById("bubble")!;
   private readonly kidBubble = document.getElementById("kid-bubble")!;
+  private readonly folkBubble = document.getElementById("folk-bubble")!;
+  /** An elf passing remark on Santa's outfit, and when the next one may come. */
+  private remark: { walker: Walker; until: number } | null = null;
+  private nextRemark = 20;
   private readonly kids: Kids;
   private readonly jobs: OddJobs;
   /** Kids who ran out to dance to a carol, sent home when the song ends. */
@@ -655,6 +684,7 @@ export class Game {
     // Nobody strolls about at night or in a blizzard.
     this.world.folk.update(dt, this.storm > 0.4 ? 1 : this.sky.night);
     this.kids.update(dt);
+    if (this.started) this.updateRemarks();
     if (this.started) this.favours.update(dt, this.player.pos);
     if (!this.intro && !this.flashback && !this.finale) this.placeCamera(1 - Math.exp(-dt * 14));
     if (this.started) {
@@ -1667,6 +1697,51 @@ export class Game {
     const rx = innerWidth / 2 - 90;
     const ry = innerHeight / 2 - 95;
     this.hud.setDeliveryMarker({ x: innerWidth / 2 + Math.sin(angle) * rx, y: innerHeight / 2 - Math.cos(angle) * ry, angle, text: `${meters} m` });
+  }
+
+  /** Which outfit jokes apply right now (strangest first). */
+  private outfitJokes(): (keyof typeof REMARKS)[] {
+    if (this.fullSuit) return ["suit"];
+    const j: (keyof typeof REMARKS)[] = [];
+    if (!this.owns("pants") && !this.owns("sack") && !this.covered) j.push("underpants");
+    if (this.owns("paper") && !this.owns("boots")) j.push("paper");
+    else if (!this.owns("boots")) j.push("barefoot");
+    if (this.owns("sack") && !this.owns("pants")) j.push("sack");
+    if (this.owns("poncho") && !this.owns("coat")) j.push("poncho");
+    if (this.owns("cosy") && !this.owns("hat")) j.push("cosy");
+    return j;
+  }
+
+  /** Now and then an elf strolling past stops to say something about Santa's get-up. */
+  private updateRemarks(): void {
+    const r = this.remark;
+    if (r) {
+      if (this.elapsed < r.until && r.walker.obj.visible) {
+        this.placeOver(this.folkBubble, r.walker.head, 0.55);
+        return;
+      }
+      this.folkBubble.classList.add("hidden");
+      this.remark = null;
+    }
+    if (this.elapsed < this.nextRemark || this.activity || this.busy) return;
+    this.nextRemark = this.elapsed + 2; // look again shortly
+    const folk = this.world.folk;
+    const passer = folk.near(this.player.pos, 4).find((w) => this.elapsed > w.remarkAt);
+    if (!passer) return;
+    passer.remarkAt = this.elapsed + 90; // the same elf won't keep on about it
+    if (Math.random() > 0.35) return; // not always: most folk just walk on by
+    const jokes = this.outfitJokes();
+    if (!jokes.length) return;
+    // The strangest bit of the outfit gets mentioned most.
+    const kind = Math.random() < 0.6 ? jokes[0] : jokes[Math.floor(Math.random() * jokes.length)];
+    const lines = REMARKS[kind];
+    folk.pause(passer, 2.8, this.player.pos, false);
+    this.audio.elfVoice(kind === "suit");
+    this.folkBubble.textContent = lines[Math.floor(Math.random() * lines.length)];
+    this.folkBubble.classList.remove("hidden");
+    this.remark = { walker: passer, until: this.elapsed + 2.8 };
+    this.placeOver(this.folkBubble, passer.head, 0.55);
+    this.nextRemark = this.elapsed + 25 + Math.random() * 20;
   }
 
   /** The firewood meter floats over the campfire while it's near and on screen. */
