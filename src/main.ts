@@ -30,7 +30,8 @@ async function boot(): Promise<void> {
   const world = new World(planet, scene);
   const player = new Player(planet);
   const game = new Game(scene, camera, planet, world, player);
-  (window as unknown as { game: Game }).game = game;
+  // Handy from the browser console while developing.
+  Object.assign(window, { game, renderer });
 
   // Title screen: the world idles behind it.
   $("loading").classList.add("hidden");
@@ -47,7 +48,8 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
     game.update(dt);
-    renderer.render(scene, camera);
+    const view = game.view;
+    renderer.render(view.scene, view.camera);
   });
 }
 

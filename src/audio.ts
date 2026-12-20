@@ -1,3 +1,5 @@
+import { SONGS, Song, chordNotes } from "./songs";
+
 /**
  * All sound is synthesised with WebAudio: no audio files.
  * Call unlock() from a user gesture before anything plays.
@@ -5,27 +7,20 @@
 
 const MUTE_KEY = "hohohobo.muted";
 
-// An original little waltz-free tune in F major: I - vi - IV - V, one chord per bar.
-const CHORDS = [
-  [53, 57, 60], // F
-  [50, 53, 57], // Dm
-  [46, 50, 53], // Bb
-  [48, 52, 55], // C
-];
-const SCALE = [65, 67, 69, 72, 74, 77, 79, 81]; // F pentatonic-ish, upper register
-const BPM = 92;
+/** Gap between songs, in seconds. */
+const SONG_GAP = 2.5;
+
+interface MusicEvent {
+  /** Beats from the start of the song. */
+  beat: number;
+  kind: "melody" | "bass" | "pad" | "shaker";
+  notes: number[];
+  /** Length in beats. */
+  len: number;
+}
 
 function midiHz(n: number): number {
   return 440 * 2 ** ((n - 69) / 12);
-}
-
-function mulberry(seed: number): () => number {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 export interface AmbientState {
@@ -44,9 +39,17 @@ export class GameAudio {
   private wind!: GainNode;
   private windFilter!: BiquadFilterNode;
   private rumble!: GainNode;
-  private melody: (number | null)[] = [];
-  private eighth = 0;
-  private nextNote = 0;
+  private song: Song | null = null;
+  private songIndex = -1;
+  private events: MusicEvent[] = [];
+  private nextEvent = 0;
+  private songStart = 0;
+  private songEnd = 0;
+  private night = 0;
+  /** While Santa sings, the background music stays quiet. */
+  private duckUntil = 0;
+  /** Called with the title when a new song starts. */
+  onSong?: (title: string) => void;
   private crackleAt = 0;
   private jingleAt = 0;
   private time = 0;
@@ -88,8 +91,7 @@ export class GameAudio {
     this.rumble.gain.value = 0;
     this.loopNoise().connect(lp).connect(this.rumble).connect(this.master);
 
-    this.composeMelody();
-    this.nextNote = ctx.currentTime + 0.3;
+    this.songEnd = ctx.currentTime - SONG_GAP + 0.5;
   }
 
   toggleMute(): boolean {
@@ -122,51 +124,77 @@ export class GameAudio {
       this.bell(0.05 + Math.min(s.ridingSpeed / 10, 1) * 0.05);
     }
 
-    // Music: quieter at night, scheduled a little ahead.
-    this.music.gain.setTargetAtTime(0.16 - 0.08 * s.night, now, 1);
-    if (this.nextNote < now) this.nextNote = now + 0.05; // tab was hidden: don't burst-catch-up
-    while (this.nextNote < now + 0.25) {
-      this.playStep(this.eighth, this.nextNote);
-      this.eighth = (this.eighth + 1) % this.melody.length;
-      this.nextNote += 60 / BPM / 2;
+    // Music: a playlist of carols, quieter at night, scheduled a little ahead.
+    this.night = s.night;
+    if (this.time > this.duckUntil) this.music.gain.setTargetAtTime(0.17 - 0.08 * s.night, now, 1);
+    if (now > this.songEnd + SONG_GAP - 0.3) this.startSong(Math.max(now + 0.1, this.songEnd + SONG_GAP));
+    const spb = 60 / (this.song?.bpm ?? 100);
+    while (this.nextEvent < this.events.length) {
+      const ev = this.events[this.nextEvent];
+      const t = this.songStart + ev.beat * spb;
+      if (t > now + 0.3) break;
+      if (t > now - 0.1) this.playEvent(ev, t, spb); // skip what was missed while the tab slept
+      this.nextEvent++;
     }
   }
 
-  private composeMelody(): void {
-    const rand = mulberry(2512);
-    // 8 bars of eighth notes; leans on chord tones on strong beats.
-    let idx = 3;
-    for (let bar = 0; bar < 8; bar++) {
-      const chord = CHORDS[bar % 4];
-      for (let e = 0; e < 8; e++) {
-        if (e % 2 === 1 && rand() < 0.45) {
-          this.melody.push(null);
-          continue;
-        }
-        if (e === 0) {
-          const tone = chord[Math.floor(rand() * 3)] + 12;
-          idx = SCALE.reduce((best, n, i) => (Math.abs(n - tone) < Math.abs(SCALE[best] - tone) ? i : best), 0);
-        } else {
-          idx = Math.max(0, Math.min(SCALE.length - 1, idx + Math.floor(rand() * 5) - 2));
-        }
-        this.melody.push(bar === 7 && e >= 4 ? (e === 4 ? 72 : null) : SCALE[idx]);
+  /** Daytime rotates through the jolly carols; at night a lullaby comes in between. */
+  private startSong(at: number): void {
+    const lullaby = SONGS.findIndex((x) => x.lullaby);
+    let next: number;
+    if (this.night > 0.6 && !this.song?.lullaby && lullaby >= 0) {
+      next = lullaby;
+    } else {
+      next = this.songIndex;
+      do next = (next + 1) % SONGS.length;
+      while (SONGS[next].lullaby);
+    }
+    const song = SONGS[next];
+    this.songIndex = next;
+    this.song = song;
+
+    const events: MusicEvent[] = [];
+    let beat = song.pickup ?? 0;
+    for (const [note, len] of song.melody) {
+      if (note !== null) events.push({ beat, kind: "melody", notes: [note], len });
+      beat += len;
+    }
+    const bar = song.beatsPerBar;
+    song.chords.forEach((name, i) => {
+      const chord = chordNotes(name);
+      const b0 = i * bar;
+      if (i === 0 && song.pickup) return; // let the pickup ring alone
+      events.push({ beat: b0, kind: "bass", notes: [chord[0] - 12], len: bar });
+      if (bar === 4) events.push({ beat: b0 + 2, kind: "bass", notes: [chord[2] - 12], len: 2 });
+      for (const off of bar === 4 ? [1, 3] : [1, 2]) events.push({ beat: b0 + off, kind: "pad", notes: chord, len: 1 });
+      if (song.bells) for (let k = 0; k < bar; k++) events.push({ beat: b0 + k + 0.5, kind: "shaker", notes: [], len: 0.25 });
+    });
+    events.sort((x, y) => x.beat - y.beat);
+    this.events = events;
+    this.nextEvent = 0;
+    this.songStart = at;
+    this.songEnd = at + Math.max(beat, song.chords.length * bar) * (60 / song.bpm);
+    this.onSong?.(song.title);
+  }
+
+  private playEvent(ev: MusicEvent, t: number, spb: number): void {
+    const soft = this.song?.lullaby ? 0.75 : 1;
+    switch (ev.kind) {
+      case "melody": {
+        const f = midiHz(ev.notes[0]);
+        this.pluck(f, t, Math.max(0.5, ev.len * spb * 1.4), 0.22 * soft, "sine", this.music);
+        this.pluck(f * 2, t, 0.35, 0.05 * soft, "sine", this.music); // music-box sparkle
+        break;
       }
-    }
-  }
-
-  private playStep(eighth: number, t: number): void {
-    const bar = (eighth / 8) | 0;
-    const e = eighth % 8;
-    const chord = CHORDS[bar % 4];
-    if (e === 0) this.pluck(midiHz(chord[0] - 12), t, 1.6, 0.35, "sine", this.music);
-    if (e === 4) this.pluck(midiHz(chord[2] - 12), t, 1.2, 0.25, "sine", this.music);
-    if (e === 2 || e === 6) {
-      for (const n of chord) this.pluck(midiHz(n), t, 0.6, 0.06, "triangle", this.music);
-    }
-    const m = this.melody[eighth % this.melody.length];
-    if (m !== null && m !== undefined) {
-      this.pluck(midiHz(m), t, 1.1, 0.22, "sine", this.music);
-      this.pluck(midiHz(m) * 2, t, 0.4, 0.05, "sine", this.music); // music-box sparkle
+      case "bass":
+        this.pluck(midiHz(ev.notes[0]), t, Math.min(2, ev.len * spb), 0.3 * soft, "sine", this.music);
+        break;
+      case "pad":
+        for (const n of ev.notes) this.pluck(midiHz(n + 12), t, 0.5, 0.045 * soft, "triangle", this.music);
+        break;
+      case "shaker":
+        this.burst(t, 0.05, 0.05, "highpass", 6500, 0.7, this.music);
+        break;
     }
   }
 
@@ -194,7 +222,7 @@ export class GameAudio {
     o.stop(t + decay + 0.05);
   }
 
-  private burst(t: number, dur: number, vol: number, filter: BiquadFilterType, freq: number, q = 1): void {
+  private burst(t: number, dur: number, vol: number, filter: BiquadFilterType, freq: number, q = 1, out?: AudioNode): void {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -205,7 +233,7 @@ export class GameAudio {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.sfx);
+    src.connect(f).connect(g).connect(out ?? this.sfx);
     src.start(t, Math.random() * 1.5);
     src.stop(t + dur + 0.02);
   }
@@ -313,6 +341,100 @@ export class GameAudio {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     [77, 72, 69, 65].forEach((n, i) => this.pluck(midiHz(n), t + i * 0.3, 1.5, 0.12, "sine", this.sfx));
+  }
+
+  /**
+   * Santa sings the opening of a carol in a warm "la-la" voice (sawtooth through vowel formants,
+   * an octave down from the melody), with the music ducked. Returns the song and how long it lasts.
+   */
+  singPhrase(): { title: string; seconds: number } {
+    const songs = SONGS.filter((x) => !x.lullaby);
+    const song = songs[Math.floor(Math.random() * songs.length)];
+    if (!this.ctx) return { title: song.title, seconds: 3 };
+    const ctx = this.ctx;
+    const spb = 60 / (song.bpm * 0.9);
+    let t = ctx.currentTime + 0.15;
+    let beats = 0;
+    for (const [note, len] of song.melody) {
+      if (beats >= 8) break;
+      beats += len;
+      if (note === null) {
+        t += len * spb;
+        continue;
+      }
+      const dur = len * spb;
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.value = midiHz(note - 12);
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5.5;
+      const vibAmt = ctx.createGain();
+      vibAmt.gain.value = 4;
+      vib.connect(vibAmt).connect(o.frequency);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.35, t + 0.04);
+      g.gain.setValueAtTime(0.35, t + Math.max(0.05, dur - 0.08));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      for (const [freq, gain] of [[700, 1], [1150, 0.6], [2600, 0.15]] as const) {
+        const f = ctx.createBiquadFilter();
+        f.type = "bandpass";
+        f.frequency.value = freq;
+        f.Q.value = 5;
+        const fg = ctx.createGain();
+        fg.gain.value = gain;
+        o.connect(f).connect(fg).connect(g);
+      }
+      g.connect(this.sfx);
+      o.start(t);
+      vib.start(t);
+      o.stop(t + dur + 0.02);
+      vib.stop(t + dur + 0.02);
+      t += dur;
+    }
+    const seconds = t - ctx.currentTime;
+    this.music.gain.cancelScheduledValues(ctx.currentTime);
+    this.music.gain.setTargetAtTime(0.03, ctx.currentTime, 0.1);
+    this.duckUntil = this.time + seconds + 0.3;
+    return { title: song.title, seconds };
+  }
+
+  /** A door slammed shut. */
+  slam(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.25);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.6, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    o.connect(g).connect(this.sfx);
+    o.start(t);
+    o.stop(t + 0.32);
+    this.burst(t, 0.12, 0.3, "lowpass", 600);
+  }
+
+  /** A sleepy snore: a slow swell of low, rumbly noise. */
+  snore(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.setValueAtTime(220, t);
+    f.frequency.linearRampToValueAtTime(420, t + 0.6);
+    f.Q.value = 4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    src.connect(f).connect(g).connect(this.sfx);
+    src.start(t, Math.random());
+    src.stop(t + 1.2);
   }
 
   click(): void {

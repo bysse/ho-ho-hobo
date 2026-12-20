@@ -63,6 +63,15 @@ PALETTE = {
     "Bag": "#5b7fc4",
     "BagInner": "#f0c75e",
     "Carrot": "#f08a24",
+    "CanRed": "#d8434e",
+    "Recycle": "#3f9a6e",
+    "RecycleDark": "#2b6e4e",
+    "Underpants": "#fdf6ee",
+    "ElfGreen": "#3fa34d",
+    "ElfRed": "#e0464f",
+    "Felt": "#2e7d4f",
+    "Card": "#fbfbf7",
+    "CardBack": "#c8344a",
 }
 EMISSIVE = {"Window": 1.5, "Flame": 4.0, "FlameCore": 5.0, "Ember": 2.0}
 PALETTE.update({"Flame": "#ff8a2a", "FlameCore": "#ffe066", "Ember": "#ff5a2a"})
@@ -152,11 +161,6 @@ def join(objs, name, pivot=(0, 0, 0)):
     return o
 
 
-def mirror_x(objs):
-    """Duplicate-free helper: returns location tuples mirrored on X."""
-    return [(-x, y, z) for (x, y, z) in objs]
-
-
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     random.seed(7)
@@ -172,33 +176,75 @@ def export(name):
 
 # --------------------------------------------------------------------------- characters
 
+def attach(child, parent):
+    """Parent `child` to `parent`; both must already share the same pivot (origin)."""
+    child.parent = parent
+    child.matrix_parent_inverse = Matrix.Identity(4)
+    child.location = (0, 0, 0)
+
+
 def santa():
-    # Legs: pivot at the hip so the game can swing them.
-    for side, nm in ((-1, "LegL"), (1, "LegR")):
+    """Bare Santa in heart-print underpants, with every clothing piece as a separate child node
+    (BootL/R, PantsL/R, Coat, SleeveL/R, Underpants) so the game can show what he has bought back."""
+    legs = {}
+    for side, nm in ((-1, "L"), (1, "R")):
         x = 0.14 * side
-        leg = add("cyl", "SantaRed", loc=(x, 0, 0.36), v=7, r=0.11, d=0.36)
-        boot = add("cube", "Boot", loc=(x, -0.05, 0.1), scale=(0.24, 0.34, 0.2))
-        cuff = add("cyl", "Fur", loc=(x, 0, 0.21), v=7, r=0.13, d=0.07)
-        join([leg, boot, cuff], nm, pivot=(x, 0, 0.55))
+        pivot = (x, 0, 0.55)
+        leg = join([
+            add("cyl", "Skin", loc=(x, 0, 0.33), v=7, r=0.092, d=0.44),
+            add("cube", "Skin", loc=(x, -0.04, 0.06), scale=(0.17, 0.27, 0.12)),
+            add("ico", "Skin", loc=(x, 0, 0.34), sub=1, r=0.1, scale=(1, 1, 0.6)),  # knobbly knee
+        ], "Leg" + nm, pivot=pivot)
+        pants = join([add("cyl", "SantaRed", loc=(x, 0, 0.37), v=7, r=0.112, d=0.38)], "Pants" + nm, pivot=pivot)
+        boot = join([
+            add("cube", "Boot", loc=(x, -0.05, 0.1), scale=(0.24, 0.34, 0.2)),
+            add("cyl", "Fur", loc=(x, 0, 0.21), v=7, r=0.13, d=0.07),
+        ], "Boot" + nm, pivot=pivot)
+        attach(pants, leg)
+        attach(boot, leg)
+        legs[nm] = leg
 
-    body = add("cone", "SantaRed", loc=(0, 0, 0.85), v=9, r1=0.41, r2=0.29, d=0.64)
-    belly = add("sphere", "SantaRed", loc=(0, -0.08, 0.78), seg=9, rings=6, r=0.34)
-    trim = add("cyl", "Fur", loc=(0, 0, 0.55), v=9, r=0.43, d=0.09)
-    belt = add("cyl", "Black", loc=(0, -0.01, 0.8), v=9, r=0.4, d=0.09, scale=(1, 1.08, 1))
-    buckle = add("cube", "Gold", loc=(0, -0.42, 0.8), scale=(0.15, 0.05, 0.12))
-    buckle_hole = add("cube", "Black", loc=(0, -0.44, 0.8), scale=(0.07, 0.02, 0.05))
-    collar = add("torus", "Fur", loc=(0, 0, 1.16), R=0.24, r=0.07, seg=10, mseg=5)
-    # Patches: he's broke, the suit is mended.
-    patch1 = add("cube", "Patch", loc=(0.26, -0.24, 0.98), rot=(0, 0, 45), scale=(0.13, 0.03, 0.12))
-    patch2 = add("cube", "PatchB", loc=(-0.2, -0.32, 0.62), rot=(0, 0, -30), scale=(0.1, 0.03, 0.09))
-    join([body, belly, trim, belt, buckle, buckle_hole, collar, patch1, patch2], "Body")
+    # Bare torso: a little round, with a belly button and heart-print underpants.
+    torso = add("cone", "Skin", loc=(0, 0, 0.85), v=9, r1=0.37, r2=0.27, d=0.62)
+    tummy = add("sphere", "Skin", loc=(0, -0.06, 0.8), seg=9, rings=6, r=0.31)
+    button = add("ico", "Cheek", loc=(0, -0.37, 0.8), sub=1, r=0.025)
+    chest = [add("ico", "Fur", loc=(0.07 * s, -0.27, 1.0 + 0.03 * s), sub=1, r=0.035) for s in (-1, 0, 1)]
+    pants = add("cyl", "Underpants", loc=(0, -0.01, 0.6), v=10, r=0.39, d=0.2, scale=(1, 1.06, 1))
+    hearts = []
+    for i in range(9):
+        a = math.radians(-150 + i * 30)
+        hearts.append(add("ico", "SantaRed", loc=(math.cos(a) * 0.405, math.sin(a) * 0.43, 0.6 + (0.04 if i % 2 else -0.04)),
+                          sub=1, r=0.03))
+    waistband = add("cyl", "Fur", loc=(0, -0.01, 0.7), v=10, r=0.395, d=0.035, scale=(1, 1.06, 1))
+    body = join([torso, tummy, button, *chest], "Body")
+    attach(join([pants, *hearts, waistband], "Underpants"), body)
 
-    for side, nm in ((-1, "ArmL"), (1, "ArmR")):
+    coat = join([
+        add("cone", "SantaRed", loc=(0, 0, 0.85), v=9, r1=0.43, r2=0.3, d=0.64),
+        add("sphere", "SantaRed", loc=(0, -0.08, 0.78), seg=9, rings=6, r=0.35),
+        add("cyl", "Fur", loc=(0, 0, 0.55), v=9, r=0.45, d=0.1),
+        add("cyl", "Black", loc=(0, -0.01, 0.8), v=9, r=0.41, d=0.09, scale=(1, 1.1, 1)),
+        add("cube", "Gold", loc=(0, -0.44, 0.8), scale=(0.15, 0.05, 0.12)),
+        add("cube", "Black", loc=(0, -0.46, 0.8), scale=(0.07, 0.02, 0.05)),
+        add("torus", "Fur", loc=(0, 0, 1.16), R=0.25, r=0.07, seg=10, mseg=5),
+        # Patches: even bought back, the coat has seen better days.
+        add("cube", "Patch", loc=(0.27, -0.25, 0.98), rot=(0, 0, 45), scale=(0.13, 0.03, 0.12)),
+        add("cube", "PatchB", loc=(-0.21, -0.33, 0.62), rot=(0, 0, -30), scale=(0.1, 0.03, 0.09)),
+    ], "Coat")
+    attach(coat, body)
+
+    for side, nm in ((-1, "L"), (1, "R")):
         x = 0.36 * side
-        arm = add("cyl", "SantaRed", loc=(x + 0.04 * side, 0, 0.92), rot=(0, -12 * side, 0), v=7, r=0.085, d=0.42)
-        cuff = add("cyl", "Fur", loc=(x + 0.08 * side, 0, 0.72), rot=(0, -12 * side, 0), v=7, r=0.1, d=0.06)
-        hand = add("ico", "Skin", loc=(x + 0.09 * side, 0, 0.64), sub=1, r=0.085)
-        join([arm, cuff, hand], nm, pivot=(x, 0, 1.1))
+        pivot = (x, 0, 1.1)
+        arm = join([
+            add("cyl", "Skin", loc=(x + 0.04 * side, 0, 0.92), rot=(0, -12 * side, 0), v=7, r=0.07, d=0.42),
+            add("ico", "Skin", loc=(x + 0.09 * side, 0, 0.64), sub=1, r=0.085),
+        ], "Arm" + nm, pivot=pivot)
+        sleeve = join([
+            add("cyl", "SantaRed", loc=(x + 0.04 * side, 0, 0.93), rot=(0, -12 * side, 0), v=7, r=0.088, d=0.42),
+            add("cyl", "Fur", loc=(x + 0.08 * side, 0, 0.72), rot=(0, -12 * side, 0), v=7, r=0.1, d=0.06),
+        ], "Sleeve" + nm, pivot=pivot)
+        attach(sleeve, arm)
 
     head = add("sphere", "Skin", loc=(0, 0, 1.4), seg=10, rings=7, r=0.25)
     beard = add("cone", "Fur", loc=(0, -0.1, 1.23), rot=(-12, 0, 0), v=8, r1=0.04, r2=0.27, d=0.36)
@@ -213,6 +259,85 @@ def santa():
     hair = add("sphere", "Fur", loc=(0, 0.05, 1.42), seg=10, rings=6, r=0.26, scale=(1.02, 1, 0.9))
     bald = add("sphere", "Skin", loc=(0, -0.01, 1.5), seg=10, rings=6, r=0.235)
     join([head, beard, beard_top, nose, *eyes, *cheeks, *stache, *brows, hair, bald], "Head", pivot=(0, 0, 1.15))
+
+
+def elf():
+    """A smug little poker-playing elf. Animated parts: Head (neck pivot), ArmL/ArmR (shoulders)."""
+    parts = []
+    for s in (-1, 1):
+        parts.append(add("cyl", "ElfGreen", loc=(0.09 * s, 0, 0.2), v=6, r=0.06, d=0.36))
+        parts.append(add("cone", "ElfRed", loc=(0.09 * s, -0.1, 0.04), rot=(-80, 0, 0), v=6, r1=0.07, r2=0.01, d=0.3))
+        parts.append(add("ico", "Gold", loc=(0.09 * s, -0.25, 0.08), sub=1, r=0.025))
+    parts += [
+        add("cone", "ElfGreen", loc=(0, 0, 0.58), v=8, r1=0.27, r2=0.17, d=0.46),
+        add("cyl", "Black", loc=(0, 0, 0.46), v=8, r=0.255, d=0.06),
+        add("cube", "Gold", loc=(0, -0.26, 0.46), scale=(0.1, 0.03, 0.08)),
+        add("cone", "ElfRed", loc=(0, 0, 0.83), v=8, r1=0.24, r2=0.12, d=0.08),
+    ]
+    for i in range(8):  # zig-zag collar
+        a = i / 8 * math.tau
+        parts.append(add("cone", "ElfRed", loc=(math.cos(a) * 0.19, math.sin(a) * 0.19, 0.78), rot=(180, 0, 0), v=4,
+                         r1=0.05, r2=0, d=0.1))
+    join(parts, "ElfBody")
+
+    head = [
+        add("sphere", "Skin", loc=(0, 0, 1.02), seg=10, rings=7, r=0.21),
+        add("ico", "Black", loc=(-0.075, -0.18, 1.05), sub=1, r=0.03),
+        add("ico", "Black", loc=(0.075, -0.18, 1.05), sub=1, r=0.03),
+        add("ico", "Cheek", loc=(-0.12, -0.15, 0.98), sub=1, r=0.04, scale=(1, 0.6, 0.8)),
+        add("ico", "Cheek", loc=(0.12, -0.15, 0.98), sub=1, r=0.04, scale=(1, 0.6, 0.8)),
+        add("ico", "Cheek", loc=(0, -0.21, 1.0), sub=1, r=0.035),
+        add("cube", "Black", loc=(0.02, -0.195, 0.93), rot=(0, -12, 0), scale=(0.09, 0.02, 0.015)),  # smirk
+        add("cube", "Black", loc=(-0.07, -0.19, 1.1), rot=(0, 15, 0), scale=(0.06, 0.02, 0.015)),  # sly brows
+        add("cube", "Black", loc=(0.07, -0.19, 1.1), rot=(0, -15, 0), scale=(0.06, 0.02, 0.015)),
+        add("torus", "ElfRed", loc=(0, 0, 1.15), R=0.19, r=0.045, seg=10, mseg=4),
+        add("cone", "ElfGreen", loc=(0.05, 0.05, 1.38), rot=(-15, 25, 0), v=8, r1=0.2, r2=0.02, d=0.5),
+        add("ico", "ElfRed", loc=(0.16, 0.13, 1.6), sub=1, r=0.055),
+    ]
+    for s in (-1, 1):
+        head.append(add("cone", "Skin", loc=(0.24 * s, 0, 1.05), rot=(0, 75 * s, 0), v=5, r1=0.06, r2=0, d=0.2))
+    join(head, "Head", pivot=(0, 0, 0.84))
+
+    for s, nm in ((-1, "ArmL"), (1, "ArmR")):
+        x = 0.22 * s
+        arm = [
+            add("cyl", "ElfGreen", loc=(x + 0.02 * s, 0, 0.6), rot=(0, -10 * s, 0), v=6, r=0.05, d=0.3),
+            add("ico", "Skin", loc=(x + 0.04 * s, 0, 0.44), sub=1, r=0.05),
+        ]
+        if s == 1:  # a fanned hand of cards
+            for i, a in enumerate((-20, 0, 20)):
+                arm.append(add("cube", "Card", loc=(x + 0.04 + i * 0.012, -0.03, 0.38), rot=(0, a, 0), scale=(0.08, 0.008, 0.11)))
+        join(arm, nm, pivot=(x, 0, 0.72))
+
+
+def poker_table():
+    parts = [
+        add("cyl", "Felt", loc=(0, 0, 0.72), v=16, r=0.95, d=0.06),
+        add("torus", "Wood", loc=(0, 0, 0.74), R=0.95, r=0.06, seg=16, mseg=5),
+        add("cyl", "WoodDark", loc=(0, 0, 0.36), v=8, r=0.1, d=0.7),
+        add("cyl", "WoodDark", loc=(0, 0, 0.03), v=8, r=0.42, d=0.06),
+    ]
+    chip_colors = ["ElfRed", "Bag", "Fur", "Gold"]
+    for i, (x, y) in enumerate(((-0.45, 0.35), (0.45, 0.35), (0.0, 0.55), (-0.3, -0.5), (0.35, -0.45), (0.6, 0.0))):
+        for h in range(2 + i % 3):
+            parts.append(add("cyl", chip_colors[(i + h) % 4], loc=(x, y, 0.765 + h * 0.022), v=10, r=0.05, d=0.02))
+    for x, y, a in ((-0.15, 0.25, 10), (0.1, 0.3, -15), (-0.05, -0.3, 30)):
+        parts.append(add("cube", "CardBack", loc=(x, y, 0.756), rot=(0, 0, a), scale=(0.11, 0.16, 0.006)))
+    join(parts, "PokerTable")
+
+
+def clothes_pile():
+    """Santa's outfit, folded and lost in the pot."""
+    parts = [
+        add("cube", "Boot", loc=(-0.12, 0, 0.08), scale=(0.2, 0.32, 0.16)),
+        add("cube", "Boot", loc=(0.12, 0.02, 0.08), rot=(0, 0, 10), scale=(0.2, 0.32, 0.16)),
+        add("cube", "SantaRed", loc=(0, 0, 0.21), rot=(0, 0, 4), scale=(0.55, 0.42, 0.1)),
+        add("cube", "SantaRed", loc=(0, 0, 0.31), rot=(0, 0, -6), scale=(0.6, 0.45, 0.1)),
+        add("cube", "Fur", loc=(0, -0.2, 0.31), rot=(0, 0, -6), scale=(0.6, 0.06, 0.11)),
+        add("cube", "Black", loc=(0, 0.02, 0.37), rot=(0, 0, -6), scale=(0.6, 0.08, 0.02)),
+        add("cube", "Gold", loc=(0, 0.02, 0.38), rot=(0, 0, -6), scale=(0.1, 0.1, 0.02)),
+    ]
+    join(parts, "Clothes")
 
 
 def santa_hat():
@@ -464,9 +589,76 @@ def food_stand():
     join(parts, "FoodStand")
 
 
+# --------------------------------------------------------------------------- odd jobs
+
+def can():
+    """A dented soda can lying in the snow, worth a coin at the recycler."""
+    yaw = math.radians(20)
+    axis = Vector((math.sin(yaw), -math.cos(yaw), 0))  # the can lies along this direction
+    body = add("cyl", "CanRed", loc=(0, 0, 0.065), rot=(90, 0, 20), v=8, r=0.065, d=0.2, jitter=0.008)
+    ends = [add("cyl", "Metal", loc=tuple(axis * 0.102 * s + Vector((0, 0, 0.065))), rot=(90, 0, 20), v=8, r=0.058, d=0.012)
+            for s in (-1, 1)]
+    stripe = add("cyl", "Fur", loc=(0, 0, 0.065), rot=(90, 0, 20), v=8, r=0.067, d=0.04)
+    join([body, *ends, stripe], "Can")
+
+
+def recycler():
+    """Recycle-o-matic: feed it cans, get coins."""
+    parts = [
+        add("cube", "Recycle", loc=(0, 0, 0.8), scale=(1.1, 0.8, 1.6)),
+        add("cube", "RecycleDark", loc=(0, 0, 1.64), scale=(1.2, 0.9, 0.1)),
+        add("cube", "Black", loc=(0, -0.41, 1.1), scale=(0.5, 0.04, 0.12)),  # can slot
+        add("cube", "Window", loc=(0.3, -0.41, 0.75), scale=(0.25, 0.04, 0.18)),  # little screen
+        add("cube", "MetalDark", loc=(-0.2, -0.42, 0.4), scale=(0.45, 0.06, 0.2)),  # coin tray
+        add("ico", "Gold", loc=(-0.25, -0.45, 0.45), sub=1, r=0.04),
+        add("ico", "Gold", loc=(-0.12, -0.45, 0.44), sub=1, r=0.04),
+        add("cube", "Snow", loc=(0, 0, 1.72), scale=(1.15, 0.85, 0.06)),
+    ]
+    # A three-arrow recycling sign made of little bent bars.
+    for i in range(3):
+        a = math.radians(90 + i * 120)
+        parts.append(add("cube", "Fur", loc=(math.cos(a) * 0.12, -0.42, 1.37 + math.sin(a) * 0.12),
+                         rot=(0, -math.degrees(a) + 90, 0), scale=(0.16, 0.03, 0.05)))
+    join(parts, "Recycler")
+
+
+def bench():
+    parts = [
+        add("cube", "Wood", loc=(0, 0, 0.45), scale=(1.6, 0.45, 0.07)),
+        add("cube", "Wood", loc=(0, 0.22, 0.78), rot=(-12, 0, 0), scale=(1.6, 0.06, 0.32)),
+        add("cube", "Snow", loc=(0, -0.02, 0.5), scale=(1.5, 0.38, 0.04)),
+    ]
+    for x in (-0.7, 0.7):
+        parts.append(add("cube", "MetalDark", loc=(x, 0, 0.22), scale=(0.06, 0.42, 0.44)))
+        parts.append(add("cube", "MetalDark", loc=(x, 0.22, 0.6), rot=(-12, 0, 0), scale=(0.06, 0.05, 0.5)))
+    join(parts, "Bench")
+
+
+def lamp_post():
+    parts = [
+        add("cyl", "MetalDark", loc=(0, 0, 1.25), v=6, r=0.06, d=2.5),
+        add("cyl", "MetalDark", loc=(0, 0, 0.08), v=6, r=0.16, d=0.16),
+        add("cone", "MetalDark", loc=(0, 0, 2.75), v=6, r1=0.26, r2=0.08, d=0.2),
+        add("ico", "Window", loc=(0, 0, 2.58), sub=1, r=0.16),
+        add("torus", "SantaRed", loc=(0, 0, 2.0), R=0.12, r=0.04, seg=8, mseg=4),
+        add("cone", "Pine", loc=(0, 0, 1.95), rot=(180, 0, 0), v=6, r1=0.16, r2=0, d=0.25),
+    ]
+    join(parts, "LampPost")
+
+
+def cup():
+    """Santa's begging cup."""
+    parts = [
+        add("cone", "Newspaper", loc=(0, 0, 0.07), v=8, r1=0.05, r2=0.065, d=0.14),
+        add("cyl", "SantaRed", loc=(0, 0, 0.07), v=8, r=0.059, d=0.04),
+        add("ico", "Gold", loc=(0.01, 0, 0.13), sub=1, r=0.02),
+    ]
+    join(parts, "Cup")
+
+
 # --------------------------------------------------------------------------- planet
 
-PLANET_RADIUS = 24.0
+PLANET_RADIUS = 40.0
 
 
 def planet():
@@ -478,7 +670,7 @@ def planet():
         o.data.materials.append(material(m))
     for v in o.data.vertices:
         n = v.co.normalized()
-        h = noise.noise(n * 2.2) * 0.55 + noise.noise(n * 5.0) * 0.18
+        h = noise.noise(n * 2.6) * 0.9 + noise.noise(n * 6.0) * 0.25
         v.co = n * (PLANET_RADIUS + h)
     for p in o.data.polygons:
         c = p.center.normalized()
@@ -496,6 +688,9 @@ MODELS = {
     "planet": planet,
     "santa": santa,
     "santa_hat": santa_hat,
+    "elf": elf,
+    "poker_table": poker_table,
+    "clothes_pile": clothes_pile,
     "reindeer": reindeer,
     "sleigh": sleigh,
     "sleeping_bag": sleeping_bag,
@@ -513,6 +708,11 @@ MODELS = {
     "pawn_shop": pawn_shop,
     "depot": depot,
     "food_stand": food_stand,
+    "can": can,
+    "recycler": recycler,
+    "bench": bench,
+    "lamp_post": lamp_post,
+    "cup": cup,
 }
 
 

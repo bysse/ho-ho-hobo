@@ -12,6 +12,10 @@ export class TouchControls {
   private readonly base = document.getElementById("stick-base")!;
   private readonly knob = document.getElementById("stick-knob")!;
   private stickId: number | null = null;
+  private lookId: number | null = null;
+  private lookX = 0;
+  private lookY = 0;
+  private readonly lookDelta = { x: 0, y: 0 };
   private ox = 0;
   private oy = 0;
 
@@ -45,6 +49,28 @@ export class TouchControls {
     zone.addEventListener("pointerup", end);
     zone.addEventListener("pointercancel", end);
 
+    // Drag on the right half to turn the camera.
+    const lookZone = document.getElementById("look-zone")!;
+    lookZone.addEventListener("pointerdown", (e) => {
+      if (this.lookId !== null) return;
+      this.lookId = e.pointerId;
+      lookZone.setPointerCapture(e.pointerId);
+      this.lookX = e.clientX;
+      this.lookY = e.clientY;
+    });
+    lookZone.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== this.lookId) return;
+      this.lookDelta.x += e.clientX - this.lookX;
+      this.lookDelta.y += e.clientY - this.lookY;
+      this.lookX = e.clientX;
+      this.lookY = e.clientY;
+    });
+    const endLook = (e: PointerEvent) => {
+      if (e.pointerId === this.lookId) this.lookId = null;
+    };
+    lookZone.addEventListener("pointerup", endLook);
+    lookZone.addEventListener("pointercancel", endLook);
+
     const action = document.getElementById("btn-action")!;
     action.addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -63,6 +89,13 @@ export class TouchControls {
     run.addEventListener("pointerup", stopRun);
     run.addEventListener("pointercancel", stopRun);
     run.addEventListener("pointerleave", stopRun);
+  }
+
+  /** Camera drag since the last call, in pixels. */
+  takeLook(): { x: number; y: number } {
+    const d = { ...this.lookDelta };
+    this.lookDelta.x = this.lookDelta.y = 0;
+    return d;
   }
 
   show(on: boolean): void {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 /** Must match PLANET_RADIUS in blender/make_models.py. */
-export const PLANET_RADIUS = 24;
+export const PLANET_RADIUS = 40;
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const tmpM = new THREE.Matrix4();

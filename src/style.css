@@ -25,12 +25,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141a3a; fon
 .stat.low .fill { background: var(--red) !important; }
 @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
 
-#topright { position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-#topright > div { background: rgba(255, 248, 239, 0.85); padding: 6px 14px; border-radius: 999px; font-weight: 800; box-shadow: 0 3px 0 rgba(0,0,0,0.15); }
-#coins { font-size: 22px; }
 
-#objective { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); background: rgba(42, 36, 51, 0.75); color: var(--paper); padding: 8px 18px; border-radius: 999px; font-weight: 700; max-width: 50vw; text-align: center; }
-#prompt { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--paper); padding: 10px 20px; border-radius: 14px; font-weight: 800; font-size: 18px; box-shadow: 0 4px 0 rgba(0,0,0,0.2); }
 #prompt kbd { background: var(--ink); color: var(--paper); border-radius: 6px; padding: 1px 8px; margin-right: 6px; font-family: var(--font); }
 #help { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,0.8); font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
 
@@ -67,7 +62,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141a3a; fon
 #fade.on { opacity: 1; pointer-events: all; }
 #fade-text { color: var(--paper); font-size: 28px; font-weight: 800; text-align: center; line-height: 1.5; }
 
-#topright #btn-mute { pointer-events: auto; }
 .round { font-family: var(--font); border: none; border-radius: 999px; background: rgba(255, 248, 239, 0.85); box-shadow: 0 3px 0 rgba(0,0,0,0.15); font-size: 20px; width: 44px; height: 44px; cursor: pointer; padding: 0; }
 
 /* Touch controls */
@@ -81,8 +75,57 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #141a3a; fon
 #btn-run { right: 120px; bottom: 28px; width: 60px; height: 60px; font-size: 26px; }
 #btn-run.held { background: rgba(214, 47, 58, 0.85); }
 body.touch #help { display: none; }
-body.touch #prompt { bottom: 60px; font-size: 16px; padding: 8px 16px; }
 body.touch .bar { width: 110px; }
-body.touch #objective { max-width: 70vw; font-size: 14px; top: auto; bottom: 14px; }
-body.touch #toasts { bottom: auto; top: 12px; flex-direction: column; }
+body.touch #toasts { bottom: 12px; }
 body.touch .toast { font-size: 13px; padding: 6px 12px; }
+
+/* Status chips under the stat bars */
+#chips { display: flex; gap: 6px; flex-wrap: wrap; max-width: 236px; }
+.chip { background: rgba(255, 248, 239, 0.85); padding: 4px 12px; border-radius: 999px; font-weight: 800; box-shadow: 0 3px 0 rgba(0,0,0,0.15); }
+#coins { font-size: 18px; }
+
+/* Calendar, top centre */
+#calendar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); background: rgba(255, 248, 239, 0.9); border-radius: 18px; padding: 6px 48px 6px 18px; text-align: center; box-shadow: 0 3px 0 rgba(0,0,0,0.15); }
+#date { font-weight: 800; font-size: 17px; white-space: nowrap; }
+#countdown { font-size: 13px; font-weight: 700; color: var(--red); white-space: nowrap; }
+#btn-mute { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: auto; border: none; background: transparent; font-size: 20px; cursor: pointer; }
+
+/* Mission cards, top right */
+#missions { position: absolute; top: 16px; right: 16px; width: 270px; display: flex; flex-direction: column; gap: 8px; }
+.mission { display: flex; gap: 10px; align-items: flex-start; background: rgba(255, 248, 239, 0.92); border-radius: 14px; padding: 9px 12px; box-shadow: 0 3px 0 rgba(0,0,0,0.15); border-left: 6px solid var(--gold); }
+.mission.job { border-left-color: #3f8f6b; }
+.mission.goal { border-left-color: var(--gold); }
+.mission.warn { border-left-color: var(--red); background: rgba(255, 232, 228, 0.95); animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 0%, 100% { transform: none; } 50% { transform: translateX(-3px); } }
+.micon { font-size: 22px; line-height: 1.1; }
+.mtext { flex: 1; min-width: 0; }
+.mtitle { font-weight: 800; font-size: 15px; }
+.mdetail { font-size: 13px; opacity: 0.8; }
+.mbar { height: 7px; border-radius: 999px; background: rgba(42, 36, 51, 0.15); margin-top: 5px; overflow: hidden; }
+.mbar > div { height: 100%; background: var(--gold); border-radius: 999px; transition: width 0.3s; }
+
+/* The current action, always dead centre */
+#prompt { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--paper); padding: 10px 20px; border-radius: 14px; font-weight: 800; font-size: 18px; box-shadow: 0 4px 0 rgba(0,0,0,0.2); white-space: nowrap; }
+body.touch #missions { width: 210px; }
+body.touch .mdetail { font-size: 11px; }
+body.touch .mtitle { font-size: 13px; }
+body.touch #chips { max-width: 190px; }
+body.touch .mission:nth-child(n+3) { display: none; }
+
+/* Intro speech bubble, anchored above Santa's head */
+#bubble { position: fixed; transform: translate(-50%, calc(-100% - 14px)); background: white; color: var(--ink); padding: 10px 16px; border-radius: 16px; font-weight: 800; font-size: 20px; white-space: nowrap; box-shadow: 0 4px 0 rgba(0,0,0,0.18); pointer-events: none; animation: pop 0.25s ease-out; }
+#bubble::after { content: ""; position: absolute; left: 50%; bottom: -12px; margin-left: -10px; border: 10px solid transparent; border-top-color: white; border-bottom: 0; }
+@keyframes pop { from { transform: translate(-50%, calc(-100% - 4px)) scale(0.7); opacity: 0; } }
+#skip { position: fixed; bottom: 18px; right: 22px; color: rgba(255,255,255,0.85); font-weight: 700; font-size: 14px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); pointer-events: none; }
+body.touch #skip::before { content: "Tap to skip"; }
+body.touch #skip { font-size: 0; }
+body.touch #skip::before { font-size: 14px; }
+#stat-belly .fill { background: #d62f3a; }
+#shop-items { max-height: 60vh; overflow-y: auto; }
+
+/* Flashback: sepia (on the canvas) + vignette + caption */
+#vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 45%, rgba(40, 22, 8, 0.75) 100%); }
+#caption { position: fixed; bottom: 9vh; left: 50%; transform: translateX(-50%); color: #fff3dc; font-size: 26px; font-weight: 800; font-style: italic; text-shadow: 0 2px 6px rgba(0,0,0,0.7); white-space: nowrap; animation: captionIn 1.2s ease-out; pointer-events: none; }
+@keyframes captionIn { from { opacity: 0; letter-spacing: 4px; } }
+#look-zone { position: absolute; right: 0; top: 0; width: 50vw; height: 100vh; pointer-events: auto; touch-action: none; }
+#look-hint { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); color: white; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,0.6); font-size: 15px; }

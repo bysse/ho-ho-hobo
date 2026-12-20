@@ -1,21 +1,26 @@
 # Ho Ho Hobo
 
 A cute low-poly 3D web game. Santa lost everything at poker with the elves and now lives in a
-cardboard box on a tiny snowy planet. Deliver presents for coins, keep warm, eat, sleep outside
+cardboard box on a small snowy planet. Scrape together coins by singing carols at doors, begging on benches and recycling cans until you can afford trousers and a coat; then the Gift Depot will hire you to deliver presents. Keep warm, eat, sleep outside
 by the campfire, and buy back your hat, sleeping bag, sleigh, reindeer and finally your cabin.
 
 ## Run
 
 ```sh
-npm install
-npm run dev        # http://localhost:5173
-npm run build      # type-check + production build into dist/
+just               # install deps if needed, start the dev server, open the browser
+just play          # production build, served locally
+just models        # regenerate every model with Blender (or: just models santa tree)
+just --list        # everything else
 ```
 
-Controls: W/S move, A/D turn, Shift run, E (or Space) interact, M sound on/off, mouse wheel zoom,
-1–5 buy in shops. On touch screens: drag anywhere on the left half to steer, ✋ to interact, 🏃 to run.
+Without `just`: `npm install && npm run dev`, then open http://localhost:5173.
 
-All sound and music is synthesised in `src/audio.ts` (WebAudio, no audio files).
+Controls: WASD move (relative to the camera), mouse look (click the game to capture the mouse, Esc
+releases it), arrow keys turn the camera, Shift run, E (or Space) interact, M sound, wheel zoom,
+1–9 buy in shops. On touch screens: drag on the left half to move, drag on the right half to look, ✋ to interact, 🏃 to run.
+
+All sound is synthesised in `src/audio.ts` (WebAudio, no audio files). The music is a playlist of
+public-domain carols arranged for music box in `src/songs.ts`.
 
 ## Models
 

@@ -1,12 +1,27 @@
+import type { CalendarDay } from "./calendar";
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export type ToastKind = "info" | "good" | "bad";
+
+export interface MissionCard {
+  icon: string;
+  title: string;
+  detail: string;
+  /** warn: survival need, job: work, goal: next buy-back. */
+  kind: "warn" | "job" | "goal";
+  /** 0..1, drawn as a bar. */
+  progress?: number;
+}
+
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Thin wrapper around the DOM overlay in index.html. */
 export class Hud {
   private readonly root = $("hud");
   private readonly prompt = $("prompt");
-  private readonly objective = $("objective");
+  private readonly missions = $("missions");
+  private lastMissions = "";
   private readonly toasts = $("toasts");
   private lastPrompt = "";
 
@@ -14,30 +29,39 @@ export class Hud {
     this.root.classList.remove("hidden");
   }
 
-  setStat(id: "warmth" | "hunger" | "energy", value: number): void {
+  setStat(id: "warmth" | "hunger" | "energy" | "belly", value: number, lowBelow = 25): void {
     const el = $(`stat-${id}`);
     (el.querySelector(".fill") as HTMLElement).style.width = `${Math.max(0, Math.min(100, value))}%`;
-    el.classList.toggle("low", value < 25);
+    el.classList.toggle("low", value < lowBelow);
   }
 
-  setInfo(day: number, hours: number, coins: number, sticks: number, maxSticks: number, fuel: number): void {
+  setInfo(day: CalendarDay, hours: number, coins: number, sticks: number, maxSticks: number, fuel: number): void {
     const h = Math.floor(hours);
     const m = Math.floor((hours - h) * 60 / 10) * 10;
-    $("clock").textContent = `Day ${day} · ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    $("date").textContent = `📅 ${day.date} · ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    $("countdown").textContent = day.countdown;
     $("coins").textContent = `🪙 ${coins}`;
     $("sticks").textContent = `🪵 ${sticks}/${maxSticks}`;
-    $("fuel").textContent = fuel > 0 ? `Campfire 🔥 ${Math.ceil(fuel)}%` : "Campfire is out";
+    $("fuel").textContent = fuel > 0 ? `🔥 Fire ${Math.ceil(fuel)}%` : "🔥 Fire is out";
   }
 
   setPrompt(text: string | null): void {
     if (text === this.lastPrompt) return;
     this.lastPrompt = text ?? "";
     this.prompt.classList.toggle("hidden", !text);
-    if (text) this.prompt.innerHTML = document.body.classList.contains("touch") ? text : `<kbd>E</kbd>${text}`;
+    if (text) this.prompt.innerHTML = document.body.classList.contains("touch") ? esc(text) : `<kbd>E</kbd>${esc(text)}`;
   }
 
-  setObjective(text: string): void {
-    if (this.objective.textContent !== text) this.objective.textContent = text;
+  setMissions(cards: MissionCard[]): void {
+    const html = cards
+      .map((c) => {
+        const bar = c.progress === undefined ? "" : `<div class="mbar"><div style="width:${Math.round(c.progress * 100)}%"></div></div>`;
+        return `<div class="mission ${c.kind}"><span class="micon">${c.icon}</span><div class="mtext"><div class="mtitle">${esc(c.title)}</div><div class="mdetail">${esc(c.detail)}</div>${bar}</div></div>`;
+      })
+      .join("");
+    if (html === this.lastMissions) return;
+    this.lastMissions = html;
+    this.missions.innerHTML = html;
   }
 
   toast(text: string, kind: ToastKind = "info"): void {
@@ -50,13 +74,13 @@ export class Hud {
   }
 
   /** Fade to black with a caption, run `during` while dark, then fade back. */
-  async fade(text: string, during: () => void): Promise<void> {
+  async fade(text: string, during: () => void, holdMs = 1600): Promise<void> {
     const fade = $("fade");
     $("fade-text").innerHTML = text;
     fade.classList.add("on");
     await wait(1100);
     during();
-    await wait(1600);
+    await wait(holdMs);
     fade.classList.remove("on");
     await wait(600);
   }

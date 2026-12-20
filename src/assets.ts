@@ -5,7 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 export const MODEL_NAMES = [
   "planet", "santa", "santa_hat", "reindeer", "sleigh", "sleeping_bag", "box_bed", "campfire",
   "sticks", "present", "bin", "tree", "rock", "bush", "snowman", "house", "cabin", "pawn_shop",
-  "depot", "food_stand",
+  "depot", "food_stand", "elf", "poker_table", "clothes_pile",
+  "can", "recycler", "bench", "lamp_post", "cup",
 ] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];
 
