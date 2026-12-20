@@ -66,6 +66,14 @@ export class Hud {
     }
   }
 
+  /** A little hop on a counter chip instead of a toast. */
+  bump(id: "sticks" | "cans" | "coins"): void {
+    const el = $(id);
+    el.classList.remove("bump");
+    void el.offsetWidth;
+    el.classList.add("bump");
+  }
+
   setPrompt(text: string | null): void {
     if (text === this.lastPrompt) return;
     this.lastPrompt = text ?? "";
@@ -73,11 +81,14 @@ export class Hud {
     if (text) this.prompt.innerHTML = document.body.classList.contains("touch") ? `<kbd>👆</kbd>${esc(text)}` : `<kbd>E</kbd>${esc(text)}`;
   }
 
+  /** Only the two most pressing cards, and only the first one explains itself. */
   setMissions(cards: MissionCard[]): void {
     const html = cards
-      .map((c) => {
+      .slice(0, 2)
+      .map((c, i) => {
+        if (i > 0) c = { ...c, detail: "" };
         const bar = c.progress === undefined ? "" : `<div class="mbar"><div style="width:${Math.round(c.progress * 100)}%"></div></div>`;
-        return `<div class="mission ${c.kind}"><span class="micon">${c.icon}</span><div class="mtext"><div class="mtitle">${esc(c.title)}</div><div class="mdetail">${esc(c.detail)}</div>${bar}</div></div>`;
+        return `<div class="mission ${c.kind}"><span class="micon">${c.icon}</span><div class="mtext"><div class="mtitle">${esc(c.title)}</div>${c.detail ? `<div class="mdetail">${esc(c.detail)}</div>` : ""}${bar}</div></div>`;
       })
       .join("");
     if (html === this.lastMissions) return;

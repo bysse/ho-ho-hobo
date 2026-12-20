@@ -267,9 +267,6 @@ export class Game {
 
     this.bindInput();
     this.player.onStep = () => this.audio.step();
-    this.audio.onSong = (title) => {
-      if (this.started) this.hud.toast(`♪ ${title}`);
-    };
     const mute = document.getElementById("btn-mute")!;
     const showMute = () => (mute.textContent = this.audio.muted ? "🔇" : "🔊");
     showMute();
@@ -324,7 +321,6 @@ export class Game {
       this.hud.toast(`Welcome back! ${countdown(this.s.day)}.`);
     } else {
       this.hud.toast("Rock bottom. Time to earn it all back before Christmas.");
-      setTimeout(() => this.hud.toast("The Gift Depot always needs delivery help."), 1500);
     }
   }
 
@@ -761,7 +757,7 @@ export class Game {
     this.s.sticks += take;
     pile.obj.visible = false;
     pile.respawnAt = this.elapsed + 70 + Math.random() * 40;
-    this.hud.toast(`+${take} sticks 🪵`);
+    this.hud.bump("sticks");
     this.audio.pickup();
   }
 
@@ -770,7 +766,7 @@ export class Game {
     can.obj.visible = false;
     can.respawnAt = this.elapsed + 180 + Math.random() * 120;
     this.audio.clank();
-    this.hud.toast(`+1 can 🥫 (${this.s.cans}/${MAX_CANS})`);
+    this.hud.bump("cans");
   }
 
   private recycle(): void {
@@ -1314,7 +1310,12 @@ export class Game {
     document.getElementById("look-hint")!.classList.toggle("hidden", !hint);
     this.hud.setInfo(s.hours, showCountdown(s.day, s.hours) ? countdown(s.day) : null, s.coins, s.sticks, MAX_STICKS);
     this.updateFireLabel();
-    document.getElementById("cans")!.textContent = `🥫 ${s.cans}/${MAX_CANS}`;
+    const cans = document.getElementById("cans")!;
+    cans.textContent = `🥫 ${s.cans}/${MAX_CANS}`;
+    cans.classList.toggle("hidden", s.cans === 0);
+    document.getElementById("sticks")!.classList.toggle("hidden", s.sticks === 0);
+    // The controls line is only needed until you've got the hang of it.
+    document.getElementById("help")!.classList.toggle("hidden", this.elapsed > 60);
   }
 
   /** The firewood meter floats over the campfire while it's near and on screen. */
