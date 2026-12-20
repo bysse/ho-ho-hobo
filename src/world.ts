@@ -111,8 +111,30 @@ export class World {
     this.cabin.obj.visible = false;
     this.colliders.pop(); // the cabin only collides once it exists; see showCabin()
 
-    // Town, a short walk south of camp.
-    const town = near(camp, 0, -14);
+    // Town, a walk down a woodland trail from camp. Keep the clearing and the trail free.
+    const TOWN_AT = [4, -35] as const;
+    const town = near(camp, ...TOWN_AT);
+    this.reserve(camp, 6);
+    for (let t = 0.2; t < 0.85; t += 0.08) this.reserve(near(camp, TOWN_AT[0] * t, TOWN_AT[1] * t), 2.2);
+    /** Distance (in east/north units around camp) from the trail. */
+    const offTrail = (e: number, n: number) => {
+      const [te, tn] = TOWN_AT;
+      const t = THREE.MathUtils.clamp((e * te + n * tn) / (te * te + tn * tn), 0, 1);
+      return Math.hypot(e - te * t, n - tn * t);
+    };
+    /** A free spot in the woods ringing the camp clearing, off the trail. */
+    const woods = (spacing: number) => (): THREE.Vector3 => {
+      for (let tries = 0; tries < 300; tries++) {
+        const a = this.rand() * Math.PI * 2;
+        const r = 7.5 + Math.sqrt(this.rand()) * 14;
+        const e = Math.cos(a) * r;
+        const n = Math.sin(a) * r;
+        if (offTrail(e, n) < 2.6) continue;
+        const d = near(camp, e, n);
+        if (this.isFree(d, spacing)) return d;
+      }
+      return this.freeDir(spacing);
+    };
     const square = point(town);
     this.depot = this.building("depot", near(town, -7, 0), 2.0, { facing: square, interactAt: 2.2 });
     this.shop = this.building("pawn_shop", near(town, 7, 1), 2.0, { facing: square, interactAt: 2.2 });
@@ -165,7 +187,9 @@ export class World {
 
     // Firewood, some close to camp so the first night is survivable.
     const stickDirs = [near(camp, -3, 2), near(camp, 4, -1), near(camp, 1, 4)];
-    for (let i = 0; i < 27; i++) stickDirs.push(this.freeDir(0.8));
+    const inWoods = woods(0.8);
+    for (let i = 0; i < 8; i++) stickDirs.push(inWoods());
+    for (let i = 0; i < 22; i++) stickDirs.push(this.freeDir(0.8));
     for (const dir of stickDirs) this.sticks.push(this.pickup("sticks", dir));
 
     // Cans to recycle: a few around town, the rest anywhere on the planet.
@@ -175,8 +199,13 @@ export class World {
 
     this.folk = new Townsfolk(planet, scene, routes, this.rand);
 
-    // Nature, drawn with instancing so a big planet stays fast.
-    this.scatter("tree", 300, 0.55, 1.6, () => 0.8 + this.rand() * 0.7);
+    // An old bin where the trail leaves the woods: Santa's first pair of "boots".
+    this.bin(near(camp, 3.4, -13));
+
+    // Nature, drawn with instancing so a big planet stays fast. The camp sits in dense woods.
+    this.scatter("tree", 120, 0.55, 1.25, () => 0.9 + this.rand() * 0.8, woods(1.25));
+    this.scatter("bush", 25, 0, 0.9, () => 0.7 + this.rand() * 0.5, woods(0.9));
+    this.scatter("tree", 260, 0.55, 1.6, () => 0.8 + this.rand() * 0.7);
     this.scatter("rock", 70, 0.7, 1.2, () => 0.6 + this.rand() * 0.9);
     this.scatter("bush", 80, 0, 1.0, () => 0.7 + this.rand() * 0.5);
   }
@@ -287,11 +316,18 @@ export class World {
   }
 
   /** Scatter many copies of a model as GPU instances (one draw call per part). */
-  private scatter(name: ModelName, count: number, collide: number, spacing: number, scale: () => number): void {
+  private scatter(
+    name: ModelName,
+    count: number,
+    collide: number,
+    spacing: number,
+    scale: () => number,
+    pick: () => THREE.Vector3 = () => this.freeDir(spacing),
+  ): void {
     const placements: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
-      const dir = this.freeDir(spacing);
+      const dir = pick();
       this.planet.place(dummy, dir, { yaw: this.rand() * Math.PI * 2, sink: 0.12 });
       const s = scale();
       dummy.scale.setScalar(s);

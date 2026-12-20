@@ -1,7 +1,7 @@
 # Ho Ho Hobo
 
 A cute low-poly 3D web game. Santa lost everything at poker with the elves and now lives in a
-cardboard box on a small snowy planet. Scrape together coins by singing carols at doors, begging on benches and recycling cans. Make do with junk (paper-bag boots, a bin-bag poncho) until the Gift Depot will hire you to deliver presents; it has more parcels each day as Christmas nears. Spend on buying back your things at the pawn shop, or on fixing up your box (from its own shelter screen) so cold nights cost less belly. From Dec 15 the food stand serves a Christmas menu: fatten up to belly 90 by Christmas Eve. Keep warm, eat, sleep outside
+cardboard box in a clearing in the woods on a small snowy planet. The fire has burned low: first gather firewood, then find something for your feet. Scrape together coins by singing carols at doors, begging on benches and recycling cans. Make do with junk (paper-bag boots, a bin-bag poncho) until the Gift Depot will hire you to deliver presents; it has more parcels each day as Christmas nears. Spend on buying back your things at the pawn shop, or on fixing up your box (from its own shelter screen) so cold nights cost less belly. From Dec 15 the food stand serves a Christmas menu: fatten up to belly 90 by Christmas Eve. Keep warm, eat, sleep outside
 by the campfire, and buy back your hat, sleeping bag, sleigh, reindeer and finally your cabin.
 
 ## Run

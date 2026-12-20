@@ -268,6 +268,7 @@ export class Game {
     } else {
       // New game: flashback to the poker game, then wake up in the box at dawn.
       this.s.hours = 7.4;
+      this.s.fuel = 12; // the fire burned down overnight: keeping it alive is the first job
       this.flashback = new Flashback(this.audio);
     }
   }
@@ -1012,6 +1013,31 @@ export class Game {
       list.push({ icon: "🌙", title: "Bedtime", detail: this.owns("cabin") ? "Sleep in your cabin" : "Sleep in your box by the fire", kind: "warn", pos: bed });
     }
 
+    // First things first: keep the fire alive, then find something for those frozen feet.
+    const p = this.player.pos;
+    const nearest = <T extends { pos: THREE.Vector3 }>(xs: T[]) =>
+      xs.reduce<T | null>((b, x) => (!b || p.distanceTo(x.pos) < p.distanceTo(b.pos) ? x : b), null);
+    if (s.fuel < 35 && !cozy && !list.some((m) => m.icon === "🪵")) {
+      const pile = nearest(w.sticks.filter((x) => x.obj.visible));
+      const toFire = s.sticks >= 2 || !pile;
+      list.push({
+        icon: "🔥",
+        title: s.fuel > 0 ? "The fire is dying!" : "The fire is out!",
+        detail: toFire ? `Add your sticks (${s.sticks}) to the campfire` : `Gather sticks in the woods (${s.sticks}/${MAX_STICKS})`,
+        kind: "warn",
+        pos: toFire ? w.fire.pos : pile.pos,
+      });
+    }
+    if (!this.owns("paper") && !this.owns("boots")) {
+      list.push({
+        icon: "🦶",
+        title: "Find something for your feet",
+        detail: "Bare feet in the snow! Rummage through the old bin where the trail leaves the woods",
+        kind: "job",
+        pos: nearest(w.bins)?.pos,
+      });
+    }
+
     const dressed = this.dressed;
     if (s.cans > 0) {
       const full = s.cans >= MAX_CANS;
@@ -1024,9 +1050,6 @@ export class Game {
       });
     }
     if (!dressed && !this.delivery) {
-      const p = this.player.pos;
-      const nearest = <T extends { pos: THREE.Vector3 }>(xs: T[]) =>
-        xs.reduce<T | null>((b, x) => (!b || p.distanceTo(x.pos) < p.distanceTo(b.pos) ? x : b), null);
       const can = nearest(w.cans.filter((c) => c.obj.visible && p.distanceTo(c.pos) < 30));
       list.push({
         icon: "🪙",
