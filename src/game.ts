@@ -104,13 +104,35 @@ const FOOD_ITEMS = [
   { name: "🎄 Roast Goose", price: 30, desc: "With all the trimmings. +80 food, +25 warmth, MUCH rounder", hunger: 80, warmth: 25, energy: 10, weight: 15, feast: true },
 ];
 
-const BIN_LINES = [
-  "Half a candy cane. Only slightly licked.",
-  "A cold fruitcake. It's always fruitcake.",
-  "Someone's leftover sprouts. Delicious, sort of.",
-  "A crust of stollen. Festive!",
-  "Three soggy chips and a pickle.",
+/** Something Santa digs out of a bin: shown first, then he decides. */
+interface Find {
+  icon: string;
+  text: string;
+  take: string;
+  leave: string;
+  onTake: () => void;
+  onLeave?: () => void;
+  /** What Santa mutters afterwards. */
+  tookLine: string;
+  leftLine: string;
+}
+
+const BIN_FOOD: Array<{ icon: string; text: string; line: string }> = [
+  { icon: "🍬", text: "Half a candy cane. Only slightly licked.", line: "Minty. Mostly." },
+  { icon: "🍰", text: "A cold fruitcake. It's always fruitcake.", line: "Indestructible. Like me." },
+  { icon: "🥬", text: "Someone's leftover sprouts.", line: "Why do I do this to myself?" },
+  { icon: "🍞", text: "A crust of stollen. Festive!", line: "Tastes like Christmas. And bin." },
+  { icon: "🥒", text: "Three soggy chips and a pickle.", line: "The pickle was the good part." },
+  { icon: "🍕", text: "A slice of pizza, frozen solid.", line: "Pizza-sicle! Crunchy." },
 ];
+
+const BIN_JUNK: Array<{ icon: string; text: string; take: string; line: string }> = [
+  { icon: "🧦", text: "A single stripy sock.", take: "Sniff it", line: "…I regret everything." },
+  { icon: "🐟", text: "A fish skeleton, grinning at you.", take: "Grin back", line: "We understand each other." },
+  { icon: "💌", text: 'A letter to Santa: "Please get your life together."', take: "Read it again", line: "Fair point, little one." },
+  { icon: "🃏", text: "A playing card. The ace of spades.", take: "Stare at it", line: "If only I'd had you that night…" },
+];
+
 
 interface SaveState {
   coins: number;
@@ -153,7 +175,8 @@ interface Delivery {
 /** Something Santa is busy doing in place: singing at a door or begging on a bench. */
 type Activity =
   | { kind: "sing"; house: House; until: number; title: string }
-  | { kind: "beg"; bench: Spot; nextRoll: number; earned: number };
+  | { kind: "beg"; bench: Spot; nextRoll: number; earned: number }
+  | { kind: "rummage"; until: number; find: Find; choosing: boolean };
 
 const SING_LINES: Record<string, string> = {
   "Jingle Bells": "♪ Jingle bells, jingle bells… ♪",
@@ -212,6 +235,8 @@ export class Game {
   private intro: Intro | null = null;
   private finale: Finale | null = null;
   private activity: Activity | null = null;
+  private sayUntil = 0;
+  private readonly findCard = document.getElementById("find")!;
   private readonly bubble = document.getElementById("bubble")!;
   private flashback: Flashback | null = null;
   private readonly mainScene: THREE.Scene;
@@ -266,6 +291,7 @@ export class Game {
     scene.add(this.beacon);
 
     this.bindInput();
+    this.findCard.addEventListener("pointerdown", () => this.chooseFind(true));
     this.player.onStep = () => this.audio.step();
     const mute = document.getElementById("btn-mute")!;
     const showMute = () => (mute.textContent = this.audio.muted ? "🔇" : "🔊");
@@ -459,6 +485,7 @@ export class Game {
         if (n >= 1 && n <= 9) this.shopMenu.press(n - 1);
         return;
       }
+      if ((e.code === "KeyQ" || e.code === "Escape") && this.activity?.kind === "rummage" && this.activity.choosing) this.chooseFind(false);
       if (e.code === "KeyE" || e.code === "Space") this.interact();
       if (e.code === "KeyM") this.toggleMute();
     });
@@ -504,6 +531,7 @@ export class Game {
       if (move.lengthSq() > 1) move.normalize();
       let moving = move.lengthSq() > 0.0025;
       if (moving && this.activity?.kind === "beg") this.stopActivity();
+      if (moving && this.activity?.kind === "rummage" && this.activity.choosing) this.chooseFind(false); // walking off leaves it
       if (this.activity) moving = false; // singing: stay put until the song is done
       const runKey = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.touch.run;
       const running = !this.player.riding && moving && runKey && this.s.energy > 5;
@@ -733,9 +761,10 @@ export class Game {
       const nobody = this.sky.night > 0.55 ? " · nobody's about at night" : "";
       best = { pos: this.player.pos, radius: 1, label: `Begging… 🪙 ${act.earned} so far${nobody} (E to get up)`, run: () => this.stopActivity() };
     } else if (act) {
-      best = null; // singing: the lyric bubble over Santa's head says it all
+      best = null; // singing or rummaging: the bubble or find card over Santa's head says it all
     } else if (!this.busy && !this.shopMenu.isOpen) {
       for (const a of this.actions()) {
+        if (this.sayUntil && !a.run) continue; // let Santa's mutter be seen; only real actions cut it short
         const d = this.player.pos.distanceTo(a.pos);
         if (d < a.radius && d < bestD) {
           best = a;
@@ -745,10 +774,15 @@ export class Game {
     }
     this.current = best;
     this.hud.setPrompt(best ? best.label : null);
+    if (best && this.sayUntil && !this.activity) this.sayUntil = this.elapsed; // the prompt takes over
   }
 
   private interact(): void {
     if (this.busy) return;
+    if (this.activity?.kind === "rummage") {
+      if (this.activity.choosing) this.chooseFind(true);
+      return;
+    }
     this.current?.run?.();
   }
 
@@ -803,6 +837,7 @@ export class Game {
     this.activity = null;
     this.player.pose = "none";
     this.bubble.classList.add("hidden");
+    this.findCard.classList.add("hidden");
     if (act.kind === "beg") {
       this.player.placeAt(act.bench.pos, act.bench.obj.localToWorld(new THREE.Vector3(0, 0, 3)).sub(act.bench.pos));
       if (act.earned) this.save();
@@ -811,7 +846,34 @@ export class Game {
 
   private updateActivity(): void {
     const act = this.activity;
-    if (!act) return;
+    if (!act) {
+      if (this.sayUntil) {
+        if (this.elapsed < this.sayUntil) this.placeOverHead(this.bubble);
+        else {
+          this.sayUntil = 0;
+          this.bubble.classList.add("hidden");
+        }
+      }
+      return;
+    }
+    if (act.kind === "rummage") {
+      if (!act.choosing) {
+        this.bubble.textContent = "*rummage rummage*";
+        this.bubble.classList.remove("hidden");
+        this.placeOverHead(this.bubble);
+        if (this.elapsed < act.until) return;
+        act.choosing = true;
+        this.player.pose = "none";
+        this.bubble.classList.add("hidden");
+        const f = act.find;
+        const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+        this.findCard.innerHTML = `<div class="find-icon">${f.icon}</div><div class="find-text">${esc(f.text)}</div><div class="find-choices"><span><kbd>E</kbd>${esc(f.take)}</span><span><kbd>Q</kbd>${esc(f.leave)}</span></div>`;
+        this.findCard.classList.remove("hidden");
+        this.audio.pickup();
+      }
+      this.placeOverHead(this.findCard);
+      return;
+    }
     if (act.kind === "beg") {
       if (this.elapsed < act.nextRoll) return;
       act.nextRoll = this.elapsed + 0.5;
@@ -842,9 +904,7 @@ export class Game {
     // Singing: show the lyric over Santa's head, then see how the house liked it.
     this.bubble.textContent = SING_LINES[act.title] ?? "♪ La la la… ♪";
     this.bubble.classList.remove("hidden");
-    const head = this.player.head.localToWorld(new THREE.Vector3(0, 0.8, 0)).project(this.camera);
-    this.bubble.style.left = `${(head.x * 0.5 + 0.5) * innerWidth}px`;
-    this.bubble.style.top = `${(-head.y * 0.5 + 0.5) * innerHeight}px`;
+    this.placeOverHead(this.bubble);
     if (this.elapsed < act.until) return;
     const house = act.house;
     house.sungDay = this.s.day;
@@ -904,33 +964,93 @@ export class Game {
     this.save();
   }
 
+  /** Dig in (a beat of suspense), show what turned up, then let the player decide. */
   private rummage(bin: World["bins"][number]): void {
     bin.readyAt = this.elapsed + 120;
-    if (!this.s.foundBags && !this.owns("paper") && !this.owns("boots")) {
-      this.s.foundBags = true;
-      this.s.owned.push("paper");
-      this.applyOwned();
-      this.audio.pickup();
-      this.hud.toast("Two paper bags and some twine… instant boots! 🧻", "good");
-      this.save();
-      return;
-    }
-    this.s.hunger = clamp(this.s.hunger + 18);
+    this.player.placeAt(this.player.pos, bin.pos.clone().sub(this.player.pos));
+    this.player.pose = "dig";
     this.audio.clank();
-    if (Math.random() < 0.4 && this.s.cans < MAX_CANS) {
+    const find = this.binFind();
+    if (find.icon === "🧻") find.onLeave = () => (bin.readyAt = 0); // changed his mind? the bags are still there
+    this.activity = { kind: "rummage", until: this.elapsed + 1.4, find, choosing: false };
+  }
+
+  private binFind(): Find {
+    const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+    if (!this.s.foundBags && !this.owns("paper") && !this.owns("boots")) {
+      return {
+        icon: "🧻", text: "Two paper bags and a bit of twine.", take: "Wear them as boots", leave: "Leave them",
+        onTake: () => {
+          this.s.foundBags = true;
+          this.s.owned.push("paper");
+          this.applyOwned();
+          this.audio.pickup();
+        },
+        tookLine: "Snug as a bug in a… bag.", leftLine: "I'm Santa. I have standards. For now.",
+      };
+    }
+    const roll = Math.random();
+    if (roll < 0.45) {
+      const f = pick(BIN_FOOD);
+      return {
+        icon: f.icon, text: f.text, take: "Eat it", leave: "Put it back",
+        onTake: () => {
+          this.s.hunger = clamp(this.s.hunger + 18);
+          this.audio.pickup();
+        },
+        tookLine: f.line, leftLine: "Not that hungry. Yet.",
+      };
+    }
+    if (roll < 0.7 && this.s.cans < MAX_CANS) {
       const n = Math.min(MAX_CANS - this.s.cans, 1 + Math.floor(Math.random() * 2));
-      this.s.cans += n;
-      setTimeout(() => this.hud.toast(`…and ${n} empty can${n > 1 ? "s" : ""} for recycling 🥫`), 400);
+      return {
+        icon: "🥫", text: `${n === 1 ? "An empty can" : "Two empty cans"}. Still a bit sticky.`, take: n === 1 ? "Take it" : "Take them", leave: "Leave it",
+        onTake: () => {
+          this.s.cans += n;
+          this.hud.bump("cans");
+          this.audio.clank();
+        },
+        tookLine: "Every can counts!", leftLine: "Someone else's lucky day.",
+      };
     }
-    this.hud.toast(BIN_LINES[Math.floor(Math.random() * BIN_LINES.length)]);
-    if (Math.random() < 0.35) {
+    if (roll < 0.9) {
       const c = 1 + Math.floor(Math.random() * 3);
-      this.s.coins += c;
-      setTimeout(() => {
-        this.hud.toast(`Found 🪙 ${c} under a banana peel!`, "good");
-        this.audio.coin();
-      }, 700);
+      return {
+        icon: "🪙", text: `${c === 1 ? "A coin" : `${c} coins`} under a banana peel!`, take: "Grab it", leave: "Leave it",
+        onTake: () => {
+          this.s.coins += c;
+          this.hud.bump("coins");
+          this.audio.coin();
+        },
+        tookLine: "Ho ho ho! Ka-ching!", leftLine: "Who leaves money in a bin?! …Me, apparently.",
+      };
     }
+    const j = pick(BIN_JUNK);
+    return { icon: j.icon, text: j.text, take: j.take, leave: "Put it back", onTake: () => {}, tookLine: j.line, leftLine: "Back you go." };
+  }
+
+  private chooseFind(take: boolean): void {
+    const act = this.activity;
+    if (act?.kind !== "rummage" || !act.choosing) return;
+    this.stopActivity();
+    if (take) act.find.onTake();
+    else act.find.onLeave?.();
+    this.say(take ? act.find.tookLine : act.find.leftLine);
+    this.save();
+  }
+
+  /** Santa mutters something over his head for a moment. */
+  private say(text: string, seconds = 2.6): void {
+    this.sayUntil = this.elapsed + seconds;
+    this.bubble.textContent = text;
+    this.bubble.classList.remove("hidden");
+    this.placeOverHead(this.bubble);
+  }
+
+  private placeOverHead(el: HTMLElement): void {
+    const head = this.player.head.localToWorld(new THREE.Vector3(0, 0.8, 0)).project(this.camera);
+    el.style.left = `${(head.x * 0.5 + 0.5) * innerWidth}px`;
+    el.style.top = `${(-head.y * 0.5 + 0.5) * innerHeight}px`;
   }
 
   /** Items on the shelf: junk disappears once its real counterpart is back. */

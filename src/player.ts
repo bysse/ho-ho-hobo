@@ -28,7 +28,7 @@ export class Player {
   readonly body: THREE.Object3D;
   private readonly carried: THREE.Group;
   /** Activity pose: sitting on a bench to beg, or singing at a door. */
-  pose: "none" | "sit" | "sing" = "none";
+  pose: "none" | "sit" | "sing" | "dig" = "none";
   private readonly cup: THREE.Group;
   private girth = 1;
   /** Direction of travel (tangent); on foot it can differ briefly from where he faces. */
@@ -216,8 +216,16 @@ export class Player {
     if (this.reindeer) this.reindeer.visible = !sitting;
     this.cup.visible = sitting;
     this.head.rotation.y = 0;
+    this.santa.rotation.x = 0;
 
-    if (sitting) {
+    if (this.pose === "dig") {
+      // Bent over into the bin, arms churning through the rubbish.
+      this.santa.position.set(0, 0, 0);
+      this.santa.rotation.set(0.55 + Math.sin(t * 7) * 0.05, 0, Math.sin(t * 5) * 0.06);
+      this.legL.rotation.x = this.legR.rotation.x = -0.25;
+      this.armL.rotation.set(-1.5 + Math.sin(t * 12) * 0.45, 0, 0.15);
+      this.armR.rotation.set(-1.5 - Math.sin(t * 12) * 0.45, 0, -0.15);
+    } else if (sitting) {
       // On a bench, cup held out, looking hopefully at passers-by.
       this.santa.position.set(0, -0.08, -0.12);
       this.santa.rotation.z = 0;
