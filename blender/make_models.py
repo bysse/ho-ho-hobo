@@ -74,6 +74,10 @@ PALETTE = {
     "BagInner": "#f0c75e",
     "Carrot": "#f08a24",
     "CanRed": "#d8434e",
+    "FolkCoat": "#4f8fd6",
+    "FolkHat": "#d8434e",
+    "FolkScarf": "#f2d36b",
+    "FolkTrousers": "#5a4a6e",
     "Recycle": "#3f9a6e",
     "RecycleDark": "#2b6e4e",
     "Underpants": "#fdf6ee",
@@ -664,6 +668,52 @@ def food_stand():
     join(parts, "FoodStand")
 
 
+def townsfolk():
+    """A friendly elf out for a stroll: the people Santa begs from.
+    Animated parts: LegL/LegR (hips), ArmL/ArmR (shoulders), Head (neck). FolkCoat/FolkHat/FolkScarf get tinted."""
+    for s_, nm in ((-1, "LegL"), (1, "LegR")):
+        x = 0.09 * s_
+        join([
+            add("cyl", "FolkTrousers", loc=(x, 0, 0.21), v=6, r=0.06, d=0.32),
+            add("cube", "Boot", loc=(x, -0.04, 0.05), scale=(0.11, 0.18, 0.09)),
+        ], nm, pivot=(x, 0, 0.38))
+    body = [
+        add("cone", "FolkCoat", loc=(0, 0, 0.58), v=8, r1=0.27, r2=0.17, d=0.46),
+        add("cyl", "Black", loc=(0, 0, 0.46), v=8, r=0.255, d=0.06),
+        add("cube", "Gold", loc=(0, -0.26, 0.46), scale=(0.1, 0.03, 0.08)),
+        add("torus", "FolkScarf", loc=(0, 0, 0.8), R=0.15, r=0.06, seg=10, mseg=5),
+        add("cube", "FolkScarf", loc=(0.08, -0.17, 0.66), rot=(10, 0, -8), scale=(0.08, 0.03, 0.24)),
+    ]
+    for i in range(3):
+        body.append(add("ico", "Fur", loc=(0, -0.24 + i * 0.01, 0.56 + i * 0.09), sub=1, r=0.025))
+    join(body, "Body")
+    head = [
+        add("sphere", "Skin", loc=(0, 0, 1.02), seg=10, rings=7, r=0.21),
+        add("ico", "Black", loc=(-0.075, -0.18, 1.06), sub=1, r=0.03),
+        add("ico", "Black", loc=(0.075, -0.18, 1.06), sub=1, r=0.03),
+        add("ico", "Cheek", loc=(-0.12, -0.15, 0.98), sub=1, r=0.045, scale=(1, 0.6, 0.8)),
+        add("ico", "Cheek", loc=(0.12, -0.15, 0.98), sub=1, r=0.045, scale=(1, 0.6, 0.8)),
+        add("ico", "Cheek", loc=(0, -0.21, 1.0), sub=1, r=0.035),
+        add("torus", "Black", loc=(0, -0.17, 0.95), rot=(80, 0, 0), R=0.05, r=0.012, seg=8, mseg=3),  # smile
+        add("torus", "Fur", loc=(0, 0, 1.15), R=0.19, r=0.05, seg=10, mseg=4),
+        add("cone", "FolkHat", loc=(-0.03, 0.06, 1.38), rot=(-20, -15, 0), v=8, r1=0.2, r2=0.02, d=0.48),
+        add("ico", "Fur", loc=(-0.1, 0.17, 1.6), sub=1, r=0.06),
+    ]
+    smile = head[6]
+    for v in smile.data.vertices:  # keep only the lower half of the ring: a smile
+        if v.co.y > 0:
+            v.co.y = 0
+    for s_ in (-1, 1):
+        head.append(add("cone", "Skin", loc=(0.24 * s_, 0, 1.05), rot=(0, 75 * s_, 0), v=5, r1=0.06, r2=0, d=0.2))
+    join(head, "Head", pivot=(0, 0, 0.84))
+    for s_, nm in ((-1, "ArmL"), (1, "ArmR")):
+        x = 0.22 * s_
+        join([
+            add("cyl", "FolkCoat", loc=(x + 0.02 * s_, 0, 0.6), rot=(0, -10 * s_, 0), v=6, r=0.05, d=0.3),
+            add("ico", "FolkScarf", loc=(x + 0.04 * s_, 0, 0.44), sub=1, r=0.055),  # mittens
+        ], nm, pivot=(x, 0, 0.72))
+
+
 # --------------------------------------------------------------------------- odd jobs
 
 def can():
@@ -784,6 +834,7 @@ MODELS = {
     "depot": depot,
     "food_stand": food_stand,
     "can": can,
+    "townsfolk": townsfolk,
     "recycler": recycler,
     "bench": bench,
     "lamp_post": lamp_post,

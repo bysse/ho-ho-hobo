@@ -146,6 +146,7 @@ const SING_LINES: Record<string, string> = {
 
 const BEG_LINES = [
   "A kind elf drops a coin in your cup.",
+  "\"Merry Christmas, mister!\"",
   "Someone tosses you a coin. Bless them!",
   "A little girl gives you a coin and a pat on the head.",
   "\"Here you go, old timer.\"",
@@ -450,6 +451,7 @@ export class Game {
       ridingSpeed: this.player.riding && !paused ? Math.abs(this.player.speed) : 0,
     });
     this.sky.update(dt, this.s.hours, this.player.pos, this.camera);
+    this.world.folk.update(dt, this.sky.night);
     if (!this.intro && !this.flashback) this.placeCamera(1 - Math.exp(-dt * 14));
     if (this.started) {
       this.updateInteraction();
@@ -475,9 +477,12 @@ export class Game {
     const clothes = 1.45 - slot("boots", "paper", 0.12) - slot("pants", "sack", 0.15) - slot("coat", "poncho", 0.3) - slot("hat", "cosy", 0.13);
     const skinny = 1 + (1 - s.weight / 100) * 0.5;
     const still = this.activity?.kind === "beg" ? 1.3 : 1; // sitting still on a cold bench
-    let cold = (0.25 + 0.6 * night) * clothes * skinny * still;
-    if (this.nearFire()) cold = -5;
+    // Balance: in underpants a full warmth bar lasts ~100 s by day and ~40 s at night;
+    // fully dressed, ~220 s and ~85 s. Plan the route past a fire or the cocoa stand.
+    let cold = (0.6 + 1.0 * night) * clothes * skinny * still;
+    if (this.nearFire()) cold = -6;
     else if (this.nearCabin()) cold = -3;
+    else if (this.player.pos.distanceTo(this.world.food.obj.position) < 3.5) cold = -1.5; // the cocoa stand's urn
     s.warmth = clamp(s.warmth - cold * dt);
     s.hunger = clamp(s.hunger - (running ? 0.34 : 0.16) * dt);
     s.energy = clamp(s.energy - (running ? 0.5 : 0.22) * dt);
@@ -605,9 +610,10 @@ export class Game {
     let bestD = Infinity;
     const act = this.activity;
     if (act?.kind === "beg") {
-      best = { pos: this.player.pos, radius: 1, label: `Begging… 🪙 ${act.earned} so far (E or move to get up)`, run: () => this.stopActivity() };
+      const nobody = this.sky.night > 0.55 ? " · nobody's about at night" : "";
+      best = { pos: this.player.pos, radius: 1, label: `Begging… 🪙 ${act.earned} so far${nobody} (E to get up)`, run: () => this.stopActivity() };
     } else if (act) {
-      best = { pos: this.player.pos, radius: 1, label: "Singing…" };
+      best = null; // singing: the lyric bubble over Santa's head says it all
     } else if (!this.busy && !this.shopMenu.isOpen) {
       for (const a of this.actions()) {
         const d = this.player.pos.distanceTo(a.pos);
@@ -688,20 +694,26 @@ export class Game {
     if (!act) return;
     if (act.kind === "beg") {
       if (this.elapsed < act.nextRoll) return;
-      // Balance: ~6 coins a real minute by day in underpants, below what deliveries pay.
-      act.nextRoll = this.elapsed + 4;
-      const daytime = this.s.hours >= 7 && this.s.hours < 19;
-      // Folks pity a Santa in his underpants a bit more.
-      const chance = (daytime ? 0.3 : 0.08) * (this.covered ? 1 : 1.35);
-      const roll = Math.random();
-      if (roll < chance) {
-        const c = Math.random() < 0.15 ? 2 : 1;
-        this.s.coins += c;
-        act.earned += c;
-        this.audio.coin();
-        this.hud.toast(`${BEG_LINES[Math.floor(Math.random() * BEG_LINES.length)]} +🪙 ${c}`, "good");
-      } else if (roll > 0.985) {
-        this.hud.toast(BEG_SNARKS[Math.floor(Math.random() * BEG_SNARKS.length)]);
+      act.nextRoll = this.elapsed + 0.5;
+      // Each elf strolling past gets asked once per pass. Folks pity a Santa in his underpants a bit more.
+      const folk = this.world.folk;
+      for (const w of folk.near(this.player.pos, 4.5)) {
+        if (folk.now - w.askedAt < 25) continue;
+        w.askedAt = folk.now;
+        const roll = Math.random();
+        if (roll < 0.5 * (this.covered ? 1 : 1.35)) {
+          folk.pause(w, 1.8, this.player.pos, true);
+          const c = Math.random() < 0.15 ? 2 : 1;
+          setTimeout(() => {
+            this.s.coins += c;
+            act.earned += c;
+            this.audio.coin();
+            this.hud.toast(`${BEG_LINES[Math.floor(Math.random() * BEG_LINES.length)]} +🪙 ${c}`, "good");
+          }, 700);
+        } else if (roll > 0.85) {
+          folk.pause(w, 1.2, this.player.pos, false);
+          this.hud.toast(BEG_SNARKS[Math.floor(Math.random() * BEG_SNARKS.length)]);
+        }
       }
       return;
     }
@@ -979,8 +991,18 @@ export class Game {
     const bed = this.owns("cabin") ? w.cabin.pos : w.bed.pos;
     const cozy = this.owns("bag") || this.owns("cabin");
 
-    if (s.warmth < 30) {
-      list.push({ icon: "🥶", title: "Freezing!", detail: s.fuel > 0 ? "Warm up by the campfire" : "Bring sticks to relight the campfire", kind: "warn", pos: w.fire.pos });
+    if (s.warmth < 40) {
+      // Point at whichever warm spot is closer: the campfire (if lit) or the cocoa stand.
+      const p = this.player.pos;
+      const toStand = p.distanceTo(w.food.obj.position);
+      const fire = s.fuel > 0 && p.distanceTo(w.fire.pos) <= toStand;
+      list.push({
+        icon: "🥶",
+        title: "Freezing!",
+        detail: fire ? "Warm up by the campfire" : s.fuel > 0 ? "Warm up by the cocoa stand's urn, or have a hot cocoa" : "Warm up at the cocoa stand, then bring sticks to relight the campfire",
+        kind: "warn",
+        pos: fire ? w.fire.pos : w.food.pos,
+      });
     }
     if (s.hunger < 30) list.push({ icon: "🍪", title: "Hungry", detail: "Buy food at the stand or rummage in a bin", kind: "warn", pos: w.food.pos });
     if (s.energy < 25) list.push({ icon: "🥱", title: "Exhausted", detail: "Get some sleep", kind: "warn", pos: bed });

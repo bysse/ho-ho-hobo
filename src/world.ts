@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { ModelName, model, tint } from "./assets";
 import { PLANET_RADIUS, Planet, anyTangent, dirFromLatLon } from "./planet";
 import type { Collider } from "./player";
+import { Townsfolk } from "./townsfolk";
 
 export interface Spot {
   obj: THREE.Object3D;
@@ -69,6 +70,7 @@ export class World {
   readonly recycler: Spot;
   readonly cabin: Spot;
   readonly sleepingBag: THREE.Object3D;
+  readonly folk: Townsfolk;
   readonly spawnDir: THREE.Vector3;
 
   /** Occupied places (unit direction + angular radius) so scattered props keep clear. */
@@ -120,6 +122,10 @@ export class World {
     this.bench(near(town, 4, -4), square);
     for (const [e, n] of [[-4, -3], [4, 3.5], [-3.5, 4], [0.5, 9]] as const) this.prop("lamp_post", near(town, e, n), 0.15);
     for (const [e, n] of [[3.8, 6.8], [-4.5, 1.8], [2.2, -4.6]] as const) this.bin(near(town, e, n));
+    // Strolling elves: a loop round the square that passes both benches.
+    const routes: { points: THREE.Vector3[]; count: number }[] = [];
+    routes.push({ points: ([[-3, -1], [-1, 2], [2, 3], [4.5, 0], [2, -2.5], [-1, -3]] as const).map(([e, n]) => near(town, e, n)), count: 5 });
+    this.reserve(town, 6);
     // A couple of houses on the edge of town for short jobs.
     this.house(near(town, -11, -7), square);
     this.house(near(town, 11, -8), square);
@@ -142,7 +148,10 @@ export class World {
       this.bench(near(center, 1.5, 1.5), point(near(center, 6, 6)));
       this.prop("lamp_post", near(center, -1.2, 0.8), 0.15);
       this.bin(near(center, 0.2, -2.2));
-      this.reserve(center, 3);
+      const loop: THREE.Vector3[] = [];
+      for (let k = 0; k < 8; k++) loop.push(near(center, Math.cos((k / 8) * Math.PI * 2) * 4, Math.sin((k / 8) * Math.PI * 2) * 4));
+      routes.push({ points: loop, count: 2 });
+      this.reserve(center, 5.5);
     }
 
     for (let i = 0; i < 7; i++) {
@@ -163,6 +172,8 @@ export class World {
     const canDirs = [near(town, -5, 5), near(town, 6, 4), near(town, -1, -9), near(camp, -5, -7), near(town, 9, -2)];
     for (let i = 0; i < 40; i++) canDirs.push(this.freeDir(0.6));
     for (const dir of canDirs) this.cans.push(this.pickup("can", dir));
+
+    this.folk = new Townsfolk(planet, scene, routes, this.rand);
 
     // Nature, drawn with instancing so a big planet stays fast.
     this.scatter("tree", 300, 0.55, 1.6, () => 0.8 + this.rand() * 0.7);

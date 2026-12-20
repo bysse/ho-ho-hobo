@@ -105,7 +105,8 @@ body.touch .toast { font-size: 13px; padding: 6px 12px; }
 .mbar > div { height: 100%; background: var(--gold); border-radius: 999px; transition: width 0.3s; }
 
 /* The current action, always dead centre */
-#prompt { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--paper); padding: 10px 20px; border-radius: 14px; font-weight: 800; font-size: 18px; box-shadow: 0 4px 0 rgba(0,0,0,0.2); white-space: nowrap; }
+/* Just above Santa's head (he sits a little above screen centre), so his face stays visible. */
+#prompt { position: absolute; top: 37%; left: 50%; transform: translate(-50%, -100%); background: var(--paper); padding: 10px 20px; border-radius: 14px; font-weight: 800; font-size: 18px; box-shadow: 0 4px 0 rgba(0,0,0,0.2); white-space: nowrap; }
 body.touch #missions { width: 210px; }
 body.touch .mdetail { font-size: 11px; }
 body.touch .mtitle { font-size: 13px; }
