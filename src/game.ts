@@ -3,9 +3,11 @@ import { GameAudio } from "./audio";
 import { calendar } from "./calendar";
 import { Hud, MissionCard, ShopEntry, ShopMenu } from "./hud";
 import { Flashback } from "./flashback";
+import { Favours } from "./favours";
 import { Finale } from "./finale";
+import { Minimap } from "./minimap";
 import { Intro, STAND_POS } from "./intro";
-import { Planet, basisQuat, surfaceDistance, toTangent } from "./planet";
+import { Planet, surfaceDistance, toTangent } from "./planet";
 import { Player } from "./player";
 import { Sky } from "./sky";
 import { TouchControls } from "./touch";
@@ -72,6 +74,19 @@ function isJunk(it: PawnItem): boolean {
 /** Parcels the Gift Depot has each day: few at first, a rush near Christmas. */
 function parcelsFor(day: number): number {
   return Math.min(14, 3 + Math.floor(day / 2));
+}
+
+/** Blizzard days, and the hours the storm blows (ramping up and down over an hour each side). */
+const BLIZZARD_DAYS = [5, 9, 13, 17, 21];
+const BLIZZARD_FROM = 11;
+const BLIZZARD_TO = 19;
+
+/** Blizzard strength 0..1 at a given day and hour. */
+function stormAt(day: number, hours: number): number {
+  if (!BLIZZARD_DAYS.includes(day)) return 0;
+  const up = THREE.MathUtils.smoothstep(hours, BLIZZARD_FROM - 1, BLIZZARD_FROM);
+  const down = 1 - THREE.MathUtils.smoothstep(hours, BLIZZARD_TO, BLIZZARD_TO + 1);
+  return Math.min(up, down);
 }
 
 /** The food stand's Christmas menu opens on this day, for fattening up. */
@@ -183,7 +198,8 @@ export class Game {
   readonly audio = new GameAudio();
   private readonly touch = new TouchControls(() => this.interact());
   private readonly sky: Sky;
-  private readonly arrow: THREE.Group;
+  private readonly minimap: Minimap;
+  private readonly favours: Favours;
   private readonly beacon: THREE.Mesh;
   private camDistance = 8;
   private readonly camUp = new THREE.Vector3(0, 1, 0);
@@ -211,14 +227,36 @@ export class Game {
     this.sky = new Sky(scene);
     scene.add(player.root);
 
-    this.arrow = new THREE.Group();
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.22, 0.6, 4),
-      new THREE.MeshStandardMaterial({ color: "#ffd34e", emissive: "#ffb000", emissiveIntensity: 0.6, flatShading: true }),
-    );
-    cone.rotation.x = Math.PI / 2;
-    this.arrow.add(cone);
-    scene.add(this.arrow);
+    this.minimap = new Minimap(document.getElementById("minimap") as HTMLCanvasElement, world);
+    this.favours = new Favours(world, planet, scene, {
+      pay: (coins, text, extra) => {
+        this.s.coins += coins;
+        if (extra?.hunger) this.s.hunger = clamp(this.s.hunger + extra.hunger);
+        if (extra?.warmth) this.s.warmth = clamp(this.s.warmth + extra.warmth);
+        this.audio.coin();
+        this.audio.elfVoice(true);
+        this.hud.toast(text, "good");
+        this.save();
+      },
+      say: (text) => this.hud.toast(text),
+      busyFade: (text, during) => {
+        if (this.busy) return;
+        this.busy = true;
+        void this.hud.fade(text, () => {
+          during();
+          this.s.hours += 1;
+          this.s.warmth = clamp(this.s.warmth - 15);
+        }, 900).then(() => (this.busy = false));
+      },
+      collider: (pos, radius, add) => {
+        if (add) this.world.colliders.push({ pos: pos.clone(), radius });
+        else {
+          const i = this.world.colliders.findIndex((c) => c.pos.distanceTo(pos) < 0.01);
+          if (i >= 0) this.world.colliders.splice(i, 1);
+        }
+      },
+    });
+    world.folk.onStep = (pos) => this.audio.folkStep(1 - this.player.pos.distanceTo(pos) / 12);
 
     this.beacon = new THREE.Mesh(
       new THREE.CylinderGeometry(0.35, 0.35, 16, 8, 1, true),
@@ -484,6 +522,7 @@ export class Game {
         this.s.day++;
         if (this.s.day === 25) void this.christmasMorning();
       }
+      this.favours.refresh(this.s.day, this.s.day >= 24);
       this.tickSurvival(dt, running && Math.abs(this.player.speed) > 1);
       this.updateActivity();
       if (this.delivery) this.delivery.timeLeft -= dt;
@@ -509,15 +548,23 @@ export class Game {
       night: this.sky.night,
       fireDistance: this.s.fuel > 0 ? this.player.pos.distanceTo(this.world.fire.pos) : Infinity,
       ridingSpeed: this.player.riding && !paused ? Math.abs(this.player.speed) : 0,
+      storm: this.storm,
     });
+    this.sky.storm = this.storm;
     this.sky.update(dt, this.s.hours, this.player.pos, this.camera);
-    this.world.folk.update(dt, this.sky.night);
+    // Nobody strolls about at night or in a blizzard.
+    this.world.folk.update(dt, this.storm > 0.4 ? 1 : this.sky.night);
     if (!this.intro && !this.flashback && !this.finale) this.placeCamera(1 - Math.exp(-dt * 14));
     if (this.started) {
       this.updateInteraction();
+      this.guideDt = dt;
       this.updateGuide();
       this.updateHud();
     }
+  }
+
+  private get storm(): number {
+    return this.finale ? 0 : stormAt(this.s.day, this.s.hours);
   }
 
   private nearFire(): boolean {
@@ -539,14 +586,17 @@ export class Game {
     const still = this.activity?.kind === "beg" ? 1.3 : 1; // sitting still on a cold bench
     // Balance: in underpants a full warmth bar lasts ~100 s by day and ~40 s at night;
     // fully dressed, ~220 s and ~85 s. Plan the route past a fire or the cocoa stand.
-    let cold = (0.6 + 1.0 * night) * clothes * skinny * still;
+    const blizzard = 1 + 1.3 * this.storm;
+    let cold = (0.6 + 1.0 * night) * clothes * skinny * still * blizzard;
     if (this.nearFire()) cold = -6;
     else if (this.nearCabin()) cold = -3;
     else if (this.player.pos.distanceTo(this.world.food.obj.position) < 3.5) cold = -1.5; // the cocoa stand's urn
     s.warmth = clamp(s.warmth - cold * dt);
     s.hunger = clamp(s.hunger - (running ? 0.34 : 0.16) * dt);
     s.energy = clamp(s.energy - (running ? 0.5 : 0.22) * dt);
-    s.fuel = clamp(s.fuel - (this.owns("reflector") ? 0.2 : 0.3) * dt);
+    // The storm whips the fire up and burns through the wood (the reflector shields it a bit).
+    const gale = 1 + this.storm * (this.owns("reflector") ? 0.4 : 0.8);
+    s.fuel = clamp(s.fuel - (this.owns("reflector") ? 0.2 : 0.3) * gale * dt);
     if (s.hunger < 15) this.setWeight(s.weight - 0.05 * dt);
 
     if (s.warmth <= 0) this.collapse("Santa froze stiff");
@@ -620,6 +670,8 @@ export class Game {
         ? { pos: w.bed.pos, radius: 1.8, label: "Not tonight! It's Christmas Eve. To the Gift Depot!" }
         : sleepy
         ? { pos: w.bed.pos, radius: 1.8, label: bedLabel, run: () => this.sleep(false) }
+        : this.storm > 0.3
+        ? { pos: w.bed.pos, radius: 1.8, label: "Crawl into the box and wait out the blizzard", run: () => this.waitOutStorm() }
         : { pos: w.bed.pos, radius: 1.8, label: "Fix up your shelter", run: () => this.openShelter() },
     );
     if (this.owns("cabin")) {
@@ -639,8 +691,9 @@ export class Game {
       list.push({ pos: w.recycler.pos, radius: 2.0, label: `Recycle ${s.cans} can${s.cans > 1 ? "s" : ""} for 🪙 ${s.cans}`, run: () => this.recycle() });
     }
     for (const bench of w.benches) list.push({ pos: bench.pos, radius: 1.8, label: "Sit down and beg for coins", run: () => this.startBegging(bench) });
+    if (!this.christmasEve) list.push(...this.favours.actions());
     for (const house of w.houses) {
-      if (house.sungDay === s.day || this.delivery?.house === house) continue;
+      if (house.sungDay === s.day || this.delivery?.house === house || this.favours.asking(house)) continue;
       list.push({ pos: house.door, radius: 1.8, label: `Sing a carol for ${house.family}`, run: () => this.startSinging(house) });
     }
 
@@ -774,6 +827,7 @@ export class Game {
         const roll = Math.random();
         if (roll < 0.5 * (this.covered ? 1 : 1.35)) {
           folk.pause(w, 1.8, this.player.pos, true);
+          this.audio.elfVoice(true);
           const c = Math.random() < 0.15 ? 2 : 1;
           setTimeout(() => {
             this.s.coins += c;
@@ -783,6 +837,7 @@ export class Game {
           }, 700);
         } else if (roll > 0.85) {
           folk.pause(w, 1.2, this.player.pos, false);
+          this.audio.elfVoice(false);
           this.hud.toast(BEG_SNARKS[Math.floor(Math.random() * BEG_SNARKS.length)]);
         }
       }
@@ -997,6 +1052,31 @@ export class Game {
     }
     if (thinner >= 3) setTimeout(() => this.hud.toast(`A cold night… Santa got a bit thinner (belly -${thinner}). Must eat up before Christmas!`, "bad"), 900);
     else if (night) this.hud.toast(inCabin ? "What a lovely night's sleep." : "Rise and shine, Santa!", "good");
+    if (night && BLIZZARD_DAYS.includes(s.day + 1)) setTimeout(() => this.hud.toast("🌨️ An elf shouts: \"Blizzard tomorrow afternoon! Stock up on firewood!\"", "bad"), 1800);
+    if (night && BLIZZARD_DAYS.includes(s.day)) setTimeout(() => this.hud.toast(`🌨️ Blizzard today from ${BLIZZARD_FROM}:00. Find shelter!`, "bad"), 1800);
+  }
+
+  /** Hide in the box until the blizzard blows over; the box upgrades decide how cold it gets. */
+  private async waitOutStorm(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    const s = this.s;
+    const until = BLIZZARD_TO + 1;
+    const hours = Math.max(0, until - s.hours);
+    const insulation = (["lining", "quilt", "tarp"] as const).filter((id) => this.owns(id)).length + (this.owns("bag") ? 2 : 0);
+    const thinner = Math.max(0, 3 - insulation);
+    this.audio.snore();
+    await this.hud.fade("The wind howls…<br><small>Huddled in the box until the storm passes</small>", () => {
+      s.hours = until;
+      s.hunger = clamp(s.hunger - hours * 2.5, 5);
+      s.energy = clamp(s.energy + hours * 6);
+      s.fuel = clamp(s.fuel - hours * 8);
+      s.warmth = clamp(35 + insulation * 13);
+      this.setWeight(s.weight - thinner);
+      this.save();
+    });
+    this.busy = false;
+    this.hud.toast(thinner ? `The storm passed. A chilly wait… (belly -${thinner})` : "The storm passed. Snug as a bug in that box!", thinner ? "bad" : "good");
   }
 
   private async collapse(reason: string): Promise<void> {
@@ -1054,7 +1134,7 @@ export class Game {
 
   // ------------------------------------------------------------------ missions
 
-  /** Mission cards, most urgent first; the arrow points at the first one with a place. */
+  /** Mission cards, most urgent first; the minimap marks the first one with a place. */
   private missions(): Mission[] {
     const s = this.s;
     const w = this.world;
@@ -1097,6 +1177,13 @@ export class Game {
               progress: 1 - missing.length / 4,
             },
       );
+    }
+
+    const storm = this.storm;
+    if (storm > 0.05) {
+      list.unshift({ icon: "🌨️", title: "Blizzard!", detail: "Bitter cold and the fire burns fast. Wait it out in your box, or stay by the fire", kind: "warn", pos: s.warmth < 60 ? w.bed.pos : undefined });
+    } else if (BLIZZARD_DAYS.includes(s.day) && s.hours < BLIZZARD_FROM) {
+      list.push({ icon: "🌨️", title: `Blizzard at ${BLIZZARD_FROM}:00`, detail: "Stock up on firewood and food, and be near camp", kind: "warn" });
     }
 
     // First things first: keep the fire alive, then find something for those frozen feet.
@@ -1160,6 +1247,8 @@ export class Game {
       );
     }
 
+    if (!this.christmasEve) list.push(...this.favours.missions());
+
     const next = this.pawnShelf().find((it) => !this.owns(it.id) && (!it.needs || this.owns(it.needs)));
     if (next) {
       const ready = s.coins >= next.price;
@@ -1189,7 +1278,7 @@ export class Game {
       list.push({ icon: "🦴", title: "Wasting away", detail: `Belly ${Math.round(s.weight)}% · skinny Santas freeze faster. Eat up, insulate the box`, kind: "warn" });
     }
 
-    // Jobs come before goals for the arrow unless the goal is affordable right now.
+    // Jobs come before goals for the minimap marker unless the goal is affordable right now.
     const goal = list.find((m) => m.kind === "goal" && m.pos);
     if (goal && !this.delivery) {
       list.splice(list.indexOf(goal), 1);
@@ -1198,17 +1287,14 @@ export class Game {
     return list;
   }
 
+  private guideDt = 0;
+
   private updateGuide(): void {
     const missions = this.missions();
     this.hud.setMissions(missions);
-    const target = missions.find((m) => m.pos)?.pos;
+    const target = missions.find((m) => m.pos)?.pos ?? null;
     const p = this.player;
-    this.arrow.visible = !!target && p.pos.distanceTo(target) > 4 && !this.busy;
-    if (target && this.arrow.visible) {
-      const dir = toTangent(target.clone().sub(p.pos), p.up);
-      this.arrow.position.copy(p.pos).addScaledVector(p.up, 2.7 + Math.sin(this.elapsed * 4) * 0.1);
-      basisQuat(p.up, dir, this.arrow.quaternion);
-    }
+    this.minimap.draw(this.guideDt, p.pos, p.up, this.camFwd, target);
     this.beacon.visible = !!this.delivery;
     if (this.delivery) {
       const up = this.delivery.house.pos.clone().normalize();

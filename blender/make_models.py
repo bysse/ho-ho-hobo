@@ -74,6 +74,8 @@ PALETTE = {
     "BagInner": "#f0c75e",
     "Carrot": "#f08a24",
     "CanRed": "#d8434e",
+    "Cat": "#e8913a",
+    "CatDark": "#b5652a",
     "FolkCoat": "#4f8fd6",
     "FolkHat": "#d8434e",
     "FolkScarf": "#f2d36b",
@@ -781,6 +783,37 @@ def cup():
     join(parts, "Cup")
 
 
+def mitten():
+    """A lost red knitted mitten, for a townsfolk favour."""
+    parts = [
+        add("sphere", "SantaRed", loc=(0, 0, 0.07), seg=8, rings=5, r=0.13, scale=(1, 0.75, 0.5)),
+        add("ico", "SantaRed", loc=(0.12, -0.05, 0.06), sub=1, r=0.05, scale=(1, 0.8, 0.7)),  # thumb
+        add("cyl", "Fur", loc=(-0.13, 0, 0.06), rot=(0, 90, 0), v=8, r=0.07, d=0.06, scale=(1, 1, 1)),
+        add("cube", "Fur", loc=(0.01, 0, 0.13), scale=(0.16, 0.02, 0.01)),
+    ]
+    join(parts, "Mitten")
+
+
+def cat():
+    """A round orange cat, sitting, tail curled. Faces -Y."""
+    parts = [
+        add("sphere", "Cat", loc=(0, 0, 0.14), seg=9, rings=6, r=0.15, scale=(0.9, 1.1, 1)),
+        add("sphere", "Cat", loc=(0, -0.08, 0.32), seg=9, rings=6, r=0.11),
+        add("cone", "Cat", loc=(-0.06, -0.07, 0.42), rot=(0, -15, 0), v=4, r1=0.04, r2=0, d=0.08),
+        add("cone", "Cat", loc=(0.06, -0.07, 0.42), rot=(0, 15, 0), v=4, r1=0.04, r2=0, d=0.08),
+        add("ico", "Black", loc=(-0.04, -0.18, 0.34), sub=1, r=0.018),
+        add("ico", "Black", loc=(0.04, -0.18, 0.34), sub=1, r=0.018),
+        add("ico", "Cheek", loc=(0, -0.19, 0.31), sub=1, r=0.015),
+        add("ico", "Fur", loc=(0, -0.13, 0.19), sub=1, r=0.06, scale=(1, 0.6, 1.2)),  # white chest
+        add("torus", "Cat", loc=(0.05, 0.1, 0.05), rot=(0, 0, 30), R=0.12, r=0.03, seg=10, mseg=4),  # tail
+    ]
+    for x in (-0.05, 0.05):
+        parts.append(add("ico", "Fur", loc=(x, -0.13, 0.03), sub=1, r=0.035))  # white paws
+    for i in range(3):
+        parts.append(add("cube", "CatDark", loc=(0, 0.02 - i * 0.05, 0.27), scale=(0.17, 0.02, 0.015)))
+    join(parts, "Cat")
+
+
 # --------------------------------------------------------------------------- planet
 
 PLANET_RADIUS = 40.0
@@ -834,6 +867,8 @@ MODELS = {
     "depot": depot,
     "food_stand": food_stand,
     "can": can,
+    "mitten": mitten,
+    "cat": cat,
     "townsfolk": townsfolk,
     "recycler": recycler,
     "bench": bench,

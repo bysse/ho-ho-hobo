@@ -130,3 +130,7 @@ body.touch #skip::before { font-size: 14px; }
 @keyframes captionIn { from { opacity: 0; letter-spacing: 4px; } }
 #look-zone { position: absolute; right: 0; top: 0; width: 50vw; height: 100vh; pointer-events: auto; touch-action: none; }
 #look-hint { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); color: white; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,0.6); font-size: 15px; }
+
+/* Minimap: bottom right on desktop; on touch, between the stat bars and the calendar (thumbs own the bottom). */
+#minimap { position: absolute; right: 16px; bottom: 16px; width: 160px; height: 160px; border-radius: 50%; box-shadow: 0 4px 0 rgba(0,0,0,0.18); }
+body.touch #minimap { right: auto; bottom: auto; left: 214px; top: 12px; width: 92px; height: 92px; }

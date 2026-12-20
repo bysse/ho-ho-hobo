@@ -28,6 +28,8 @@ export interface AmbientState {
   /** Distance to a lit campfire, or Infinity. */
   fireDistance: number;
   ridingSpeed: number;
+  /** 0..1 blizzard strength. */
+  storm: number;
 }
 
 export class GameAudio {
@@ -109,8 +111,10 @@ export class GameAudio {
     this.time += dt;
     const now = ctx.currentTime;
 
-    this.wind.gain.setTargetAtTime(0.025 + 0.05 * s.night, now, 0.5);
-    this.windFilter.frequency.setTargetAtTime(500 + Math.sin(this.time * 0.37) * 250 + Math.sin(this.time * 0.13) * 150, now, 0.3);
+    // A blizzard howls: much louder, higher and gustier wind.
+    const gusts = Math.sin(this.time * 0.37) * 250 + Math.sin(this.time * 0.13) * 150 + s.storm * Math.sin(this.time * 1.7) * 400;
+    this.wind.gain.setTargetAtTime(0.025 + 0.05 * s.night + s.storm * (0.16 + 0.06 * Math.sin(this.time * 0.9)), now, 0.5);
+    this.windFilter.frequency.setTargetAtTime(500 + s.storm * 500 + gusts, now, 0.3);
 
     const near = s.fireDistance < 14 ? 1 - s.fireDistance / 14 : 0;
     this.rumble.gain.setTargetAtTime(near * near * 0.12, now, 0.2);
@@ -262,6 +266,37 @@ export class GameAudio {
   step(): void {
     if (!this.ctx) return;
     this.burst(this.ctx.currentTime, 0.09, 0.09, "bandpass", 1400 + Math.random() * 1200, 0.9);
+  }
+
+  /** A passer-by's crunchy footstep, quieter with distance (0..1 volume). */
+  folkStep(volume: number): void {
+    if (!this.ctx || volume <= 0.02) return;
+    this.burst(this.ctx.currentTime, 0.06, 0.05 * volume, "bandpass", 2200 + Math.random() * 1400, 1.2);
+  }
+
+  /** A little elf voice: a rising "thank you!" or a falling "hmph". */
+  elfVoice(happy: boolean): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const notes = happy ? [[84, 0, 0.09], [88, 0.1, 0.16]] : [[74, 0, 0.12], [67, 0.12, 0.22]];
+    for (const [note, at, len] of notes) {
+      const o = ctx.createOscillator();
+      o.type = "triangle";
+      o.frequency.setValueAtTime(midiHz(note), t + at);
+      o.frequency.linearRampToValueAtTime(midiHz(note + (happy ? 2 : -2)), t + at + len);
+      const f = ctx.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = happy ? 1800 : 1100;
+      f.Q.value = 2;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(0.22, t + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
+      o.connect(f).connect(g).connect(this.sfx);
+      o.start(t + at);
+      o.stop(t + at + len + 0.02);
+    }
   }
 
   coin(): void {

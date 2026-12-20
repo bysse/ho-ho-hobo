@@ -358,7 +358,7 @@ function point(dir: THREE.Vector3): THREE.Vector3 {
 }
 
 /** The direction `east`/`north` world units away from `dir` along the surface. */
-function near(dir: THREE.Vector3, east: number, north: number): THREE.Vector3 {
+export function near(dir: THREE.Vector3, east: number, north: number): THREE.Vector3 {
   const up = dir.clone().normalize();
   const e = anyTangent(up);
   const n = new THREE.Vector3().crossVectors(up, e).normalize();

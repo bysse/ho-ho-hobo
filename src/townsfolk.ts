@@ -34,6 +34,8 @@ export interface Walker {
 /** Elves out walking through town and the villages: the folk Santa begs from. */
 export class Townsfolk {
   readonly walkers: Walker[] = [];
+  /** Called on each footfall of a visible walker, with its position. */
+  onStep?: (pos: THREE.Vector3) => void;
   private time = 0;
   private readonly target = new THREE.Vector3();
   private readonly axis = new THREE.Vector3();
@@ -115,7 +117,9 @@ export class Townsfolk {
           this.axis.crossVectors(w.dir, goal).normalize();
           w.dir.applyAxisAngle(this.axis, step).normalize();
         }
+        const before = Math.sin(w.phase);
         w.phase += dt * w.speed * 5;
+        if (Math.sign(before) !== Math.sign(Math.sin(w.phase))) this.onStep?.(w.obj.position);
       }
       this.target.copy(w.lookAt ?? w.route[w.next].clone().multiplyScalar(PLANET_RADIUS));
       this.planet.place(w.obj, w.dir, { facing: this.target, sink: 0.02 });

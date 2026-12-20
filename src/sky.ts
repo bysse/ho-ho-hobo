@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { PLANET_RADIUS, anyTangent } from "./planet";
 
+const STORM = new THREE.Color("#d4dce6");
 const DAY = new THREE.Color("#8fd0f2");
 const DUSK = new THREE.Color("#f4a58a");
 const NIGHT = new THREE.Color("#141a3a");
@@ -14,6 +15,8 @@ const SNOW_RANGE = 22;
 export class Sky {
   /** 0 in full daylight, 1 at night. */
   night = 0;
+  /** 0 on a calm day, 1 in a full blizzard (set by the game from the weather). */
+  storm = 0;
 
   private readonly sun = new THREE.DirectionalLight(SUN, 2);
   private readonly hemi = new THREE.HemisphereLight("#dff2ff", "#6d7aa8", 1);
@@ -80,15 +83,20 @@ export class Sky {
     // Sky colour: night -> day, with a warm band around sunrise and sunset.
     const dusk = Math.exp(-((elev / 0.22) ** 2)) * 0.75;
     this.color.copy(NIGHT).lerp(DAY, daylight).lerp(DUSK, dusk);
+    // A blizzard washes everything out to a grey-white wall.
+    const st = this.storm;
+    this.color.lerp(STORM.clone().multiplyScalar(0.35 + 0.65 * daylight), st * 0.8);
     (this.scene.background as THREE.Color).copy(this.color);
     this.fog.color.copy(this.color);
+    this.fog.near = THREE.MathUtils.lerp(35, 4, st);
+    this.fog.far = THREE.MathUtils.lerp(95, 28, st);
 
     // Sun by day, moon by night: one shadow-casting light near Santa.
     const lightDir = new THREE.Vector3();
     if (daylight > 0.05) {
       lightDir.copy(up).multiplyScalar(Math.max(elev, 0.2)).addScaledVector(east, Math.cos(a)).normalize();
       this.sun.color.copy(SUN).lerp(DUSK, dusk * 0.6);
-      this.sun.intensity = 2.4 * daylight;
+      this.sun.intensity = 2.4 * daylight * (1 - 0.65 * st);
     } else {
       lightDir.copy(up).multiplyScalar(0.8).addScaledVector(east, -0.4).normalize();
       this.sun.color.copy(MOON);
@@ -116,7 +124,11 @@ export class Sky {
     this.snowPos.set([v.x, v.y, v.z], i * 3);
   }
 
+  private readonly gust = new THREE.Vector3();
+
   private updateSnow(dt: number, center: THREE.Vector3): void {
+    this.gust.copy(anyTangent(center.clone().normalize()));
+    (this.snow.material as THREE.PointsMaterial).size = 0.16 + 0.08 * this.storm;
     if (!this.snowSeeded) {
       for (let i = 0; i < SNOW_COUNT; i++) this.respawnFlake(i, center, true);
       this.snowSeeded = true;
@@ -126,10 +138,11 @@ export class Sky {
     for (let i = 0; i < SNOW_COUNT; i++) {
       v.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
       const r = v.length();
-      // Fall toward the planet with a little wobble.
-      v.multiplyScalar((r - 1.4 * dt) / r);
+      // Fall toward the planet with a little wobble; in a blizzard, faster and blown sideways.
+      v.multiplyScalar((r - (1.4 + 4 * this.storm) * dt) / r);
       v.x += Math.sin(i * 12.9 + r) * 0.25 * dt;
       v.z += Math.cos(i * 7.3 + r) * 0.25 * dt;
+      if (this.storm > 0) v.addScaledVector(this.gust, this.storm * 9 * dt);
       if (r < PLANET_RADIUS - 0.5 || v.distanceToSquared(center) > SNOW_RANGE * SNOW_RANGE * 1.3) {
         // Landed: start again at the top. Left behind: refill anywhere so running keeps it snowing.
         this.respawnFlake(i, center, r >= PLANET_RADIUS - 0.5);
