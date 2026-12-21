@@ -663,7 +663,13 @@ export class Game {
       if (moving && this.activity?.kind === "rummage" && this.activity.choosing) this.chooseFind(false); // walking off leaves it
       if (this.activity) moving = false; // singing: stay put until the song is done
       const runKey = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.touch.run;
-      const running = !this.player.riding && moving && runKey && this.s.energy > 5;
+      // Running burns food; on an empty belly there's nothing left to run on.
+      const famished = this.s.hunger < 10;
+      if (runKey && moving && famished && !this.player.riding && this.elapsed > this.tooHungryAt) {
+        this.tooHungryAt = this.elapsed + 12;
+        this.say("Too hungry to run… need a bite.", 1.8);
+      }
+      const running = !this.player.riding && moving && runKey && this.s.energy > 5 && !famished;
       if (this.chores.buried || this.chores.beingDugOut) moving = false; // stuck in the snow drift
       let speed = (running ? 7 : 4.2) * this.chores.speedFactor;
       if (this.owns("reindeer")) speed = 9.5;
@@ -734,6 +740,9 @@ export class Game {
     return this.owns("cabin") && this.player.pos.distanceTo(this.world.cabin.obj.position) < 4.5;
   }
 
+  /** When Santa last grumbled that he's too hungry to run. */
+  private tooHungryAt = 0;
+
   private tickSurvival(dt: number, running: boolean): void {
     const s = this.s;
     const night = this.sky.night;
@@ -751,8 +760,11 @@ export class Game {
     else if (this.nearFire()) cold = -6;
     else if (this.nearCabin()) cold = -3;
     else if (this.player.pos.distanceTo(this.world.food.obj.position) < 3.5) cold = -1.5; // the cocoa stand's urn
+    // A sprint warms him a little: food turned into heat. Not enough to replace a fire,
+    // but enough to make it there when he's about to freeze.
+    if (running && cold > 0) cold -= 0.7;
     s.warmth = clamp(s.warmth - cold * dt);
-    s.hunger = clamp(s.hunger - (running ? 0.34 : 0.16) * dt);
+    s.hunger = clamp(s.hunger - (running ? 0.5 : 0.16) * dt);
     s.energy = clamp(s.energy - (running ? 0.5 : 0.22) * dt);
     // The storm whips the fire up and burns through the wood (the reflector shields it a bit).
     const gale = 1 + this.storm * (this.owns("reflector") ? 0.4 : 0.8);
