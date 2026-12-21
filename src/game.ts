@@ -8,6 +8,7 @@ import { Kids, type Kid } from "./kids";
 import type { Walker } from "./townsfolk";
 import { OddJobs, type Shifts } from "./oddjobs";
 import { Chores, NO_CHORES, type ChoreState } from "./chores";
+import { Tour, type Tours } from "./tour";
 import { Finale } from "./finale";
 import { Minimap } from "./minimap";
 import { Intro, STAND_POS } from "./intro";
@@ -171,6 +172,8 @@ interface SaveState {
   shifts: Shifts;
   /** What last night left to deal with (snow, soggy flaps, stiffness). */
   chores: ChoreState;
+  /** Villages visited on today's grotto tour. */
+  tours: Tours;
 }
 
 interface Mission extends MissionCard {
@@ -263,7 +266,7 @@ interface Action {
 }
 
 function freshState(): SaveState {
-  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false, eve: false, shifts: { day: 0, done: [], fish: 0 }, chores: { ...NO_CHORES } };
+  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false, eve: false, shifts: { day: 0, done: [], fish: 0 }, chores: { ...NO_CHORES }, tours: { day: 0, done: [] } };
 }
 
 export function hasSave(): boolean {
@@ -306,6 +309,7 @@ export class Game {
   private readonly kids: Kids;
   private readonly jobs: OddJobs;
   private readonly chores: Chores;
+  private readonly tour: Tour;
   /** Kids who ran out to dance to a carol, sent home when the song ends. */
   private carolKids: Kid[] = [];
   private flashback: Flashback | null = null;
@@ -375,6 +379,40 @@ export class Game {
       },
       releaseMouse: () => this.releaseMouse(),
       sound: (name) => this.audio[name](),
+    });
+    this.tour = new Tour(world, this.kids, {
+      get player() {
+        return game.player;
+      },
+      get tours() {
+        return game.s.tours;
+      },
+      get day() {
+        return game.s.day;
+      },
+      get ready() {
+        return game.owns("sleigh") && game.owns("reindeer") && game.fullSuit && !game.christmasEve;
+      },
+      get kidsAbout() {
+        return game.kidsAbout;
+      },
+      pay: (c) => {
+        this.s.coins += c;
+        this.audio.coin();
+        this.hud.bump("coins");
+      },
+      say: (text, seconds) => this.say(text, seconds),
+      toast: (text, kind) => this.hud.toast(text, kind),
+      bells: () => this.audio.bells(),
+      kidVoice: () => this.audio.elfVoice(true),
+      merry: () => this.audio.voice("merry", 0.8),
+      wishBubble: (kid, text) => {
+        if (!kid) return this.kidBubble.classList.add("hidden");
+        this.kidBubble.textContent = `"${text}"`;
+        this.kidBubble.classList.remove("hidden");
+        this.placeOver(this.kidBubble, kid.limbs.head, 0.6);
+      },
+      save: () => this.save(),
     });
     this.chores = new Chores(world, this.kids, {
       get player() {
@@ -534,6 +572,8 @@ export class Game {
     }
     this.s.hours = Math.max(this.s.hours, 22);
     // Off the ground at last: into the sleigh parked at camp.
+    this.tour.close();
+    this.tour.riding = false;
     this.world.parkSleigh(false, false);
     this.player.setSleigh(true);
     this.player.setReindeer(this.owns("reindeer"));
@@ -679,7 +719,8 @@ export class Game {
       if (this.chores.buried || this.chores.beingDugOut) moving = false; // stuck in the snow drift
       // The sleigh stays parked at camp, but owning it puts a spring in his step (Christmas magic).
       const magic = this.owns("reindeer") ? 1.35 : this.owns("sleigh") ? 1.2 : 1;
-      const speed = (running ? 7 : 4.2) * magic * this.chores.speedFactor;
+      if (moving && this.tour.open) this.tour.close(); // driving off ends the grotto
+      const speed = this.tour.riding ? 9.5 : (running ? 7 : 4.2) * magic * this.chores.speedFactor;
       this.player.update(dt, moving ? move : null, speed, this.world.colliders);
 
       this.s.hours += dt * HOURS_PER_SECOND;
@@ -690,6 +731,7 @@ export class Game {
       }
       this.favours.refresh(this.s.day, this.s.day >= 24);
       this.jobs.update(dt);
+      this.tour.update(dt);
       this.chores.update(dt, this.activity?.kind === "warm");
       this.tickSurvival(dt, running && Math.abs(this.player.speed) > 1);
       this.updateActivity();
@@ -838,6 +880,9 @@ export class Game {
     const w = this.world;
     const s = this.s;
     const list: Action[] = [];
+    // Out on the grotto tour, the sleigh's for grottos (and getting back to camp).
+    if (this.tour.riding) return this.tour.open ? [] : this.tour.actions();
+    list.push(...this.tour.actions());
 
     // No sleeping through Christmas Eve when Santa's ready to fly.
     const eveReady = this.christmasEve && this.christmasMissing().length === 0;
@@ -1521,6 +1566,7 @@ export class Game {
     this.busy = true;
     const lost = Math.ceil(this.s.coins / 2);
     this.stopActivity();
+    if (this.tour.riding) this.tour.park();
     this.audio.bad();
     await this.hud.fade(`${reason}…<br><small>A passing elf dragged him back to camp.</small>`, () => {
       this.s.coins -= lost;
@@ -1722,7 +1768,7 @@ export class Game {
       list.splice(list.findIndex((m) => m.kind === "job"), 0, goal);
     }
     // A running odd job is on the clock: right after any warnings.
-    const odd = this.jobs.missions();
+    const odd = [...this.tour.missions(), ...this.jobs.missions()];
     if (odd.length) {
       const at = list.findIndex((m) => m.kind !== "warn");
       list.splice(at < 0 ? list.length : at, 0, ...odd);
@@ -1738,7 +1784,7 @@ export class Game {
     const target = missions.find((m) => m.pos)?.pos ?? null;
     const p = this.player;
     const cold = THREE.MathUtils.clamp((60 - this.s.warmth) / 40, 0, 1); // glows from warmth 60, full at 20
-    this.minimap.draw(this.guideDt, p.pos, p.up, this.camFwd, target, cold, this.jobs.dots(), this.christmasEve ? [] : this.favours.dots());
+    this.minimap.draw(this.guideDt, p.pos, p.up, this.camFwd, target, cold, this.jobs.dots(), this.christmasEve ? [] : [...this.favours.dots(), ...this.tour.marks()]);
     this.beacon.visible = !!this.delivery;
     if (this.delivery) {
       const up = this.delivery.house.pos.clone().normalize();

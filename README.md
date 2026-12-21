@@ -2,7 +2,7 @@
 
 A cute low-poly 3D web game. Santa lost everything at poker with the elves and now lives in a
 cardboard box in a clearing in the woods on a small snowy planet. The fire has burned low: first gather firewood, then find something for your feet. Scrape together coins by singing carols at doors, begging on benches and recycling cans. Make do with junk (paper-bag boots, a bin-bag poncho) until the Gift Depot will hire you to deliver presents; it has more parcels each day as Christmas nears. Spend on buying back your things at the pawn shop, or on fixing up your box (from its own shelter screen). A bare box leaves morning chores: dig yourself out of the snow (until the tarp roof), dry the soggy flaps at the fire (until the bubble-wrap lining), thaw out stiff limbs (until the quilt); the reflector keeps the embers alive overnight. Once Santa wears the full suit again, the neighbours' kids dig him out and the chores stop. Ten days before Christmas the food stand serves a Christmas menu: fatten up to belly 90 by Christmas Eve. With the full suit, the sleigh, the reindeer and a round belly, load every present at the Gift Depot on Christmas Eve evening and fly the sleigh over every house. Watch for blizzard days (forecast the night before), take an odd job in each village once a day (staple LOST CAT posters in Tinsel Hollow while the wind steals them, ice-fish at Frostmere, work a shift at the Ribbon Row wrapping shed, pick litter in Puddle-on-Slush once you have trousers), help townsfolk with small favours (the snowman one with real kids), and once the full suit is back the kids come to you: hear their wishes on a bench, and they dance out of the door when you sing, and use the minimap (bottom right) to find your way. The clock shows the countdown to Christmas each morning; the firewood level floats over the campfire. Keep warm, eat, sleep outside
-by the campfire, and buy back your hat, sleeping bag, sleigh, reindeer and finally your cabin. The sleigh and reindeer wait parked at camp for Christmas Eve; owning them makes Santa walk faster.
+by the campfire, and buy back your hat, sleeping bag, sleigh, reindeer and finally your cabin. The sleigh and reindeer wait parked at camp for Christmas Eve; owning them makes Santa walk faster. With both and the full suit, hitch up for the grotto tour: drive to each village square once a day, ring the sleigh bells and hear a long line of kids' wishes for good money.
 
 ## Run
 
@@ -54,5 +54,6 @@ per house. `PLANET_RADIUS` must match in `make_models.py` and `src/planet.ts`.
 - `src/planet.ts`: sphere helpers (ground height by raycast, placement, tangent frames)
 - `src/hud.ts`: DOM overlay, toasts, shop menu, fade transitions
 - `src/audio.ts`: synthesised music, ambience (wind, fire, sleigh bells) and sound effects
+- `src/tour.ts`: the end-game grotto tour in the sleigh
 - `src/oddjobs.ts`, `src/wrap.ts`: the village odd jobs and the gift-wrapping minigame
 - `src/touch.ts`: on-screen joystick and tap-the-prompt actions for touch devices

@@ -305,6 +305,11 @@ export class GameAudio {
     }
   }
 
+  /** A cheerful run of sleigh bells (the grotto is open!). */
+  bells(): void {
+    for (let i = 0; i < 9; i++) setTimeout(() => this.bell(0.12), i * 70 + Math.random() * 30);
+  }
+
   coin(): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

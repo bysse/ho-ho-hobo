@@ -215,7 +215,8 @@ export class Player {
     const moving = Math.min(Math.abs(this.speed) / 3, 1);
     this.phase += dt * (4 + Math.abs(this.speed) * 2.2);
     const t = this.time;
-    const sitting = this.pose === "sit" || this.pose === "grotto" || this.pose === "fish";
+    // Holding the grotto from the sleigh keeps Santa in it; on a bench, the sleigh isn't there.
+    const sitting = this.pose === "sit" || (this.pose === "grotto" && !this.sleigh) || this.pose === "fish";
     if (this.sleigh) this.sleigh.visible = !sitting;
     if (this.reindeer) this.reindeer.visible = !sitting;
     this.cup.visible = this.pose === "sit";
@@ -252,11 +253,11 @@ export class Player {
         this.santa.position.y += Math.abs(Math.sin(t * 2.5)) * 0.015;
       }
     } else if (this.sleigh) {
-      // Riding: legs forward, hands on knees, gentle sway with the ride.
+      // Riding: legs forward, hands on knees, gentle sway with the ride (and a wave for the kids).
       this.santa.position.set(0, 0.12, -0.3);
       this.legL.rotation.x = this.legR.rotation.x = -1.35;
       this.armL.rotation.set(-0.6, 0, 0);
-      this.armR.rotation.set(-0.6, 0, 0);
+      this.armR.rotation.set(this.waving ? -2.6 : -0.6, 0, this.waving ? -0.3 + Math.sin(t * 8) * 0.35 : 0);
       this.santa.rotation.z = Math.sin(t * 3) * 0.04 * moving;
       if (this.reindeer) {
         this.reindeer.position.y = Math.abs(Math.sin(this.phase * 0.8)) * 0.18 * moving;
