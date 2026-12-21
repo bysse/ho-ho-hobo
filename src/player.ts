@@ -148,12 +148,13 @@ export class Player {
 
   /**
    * Third-person movement: Santa heads along `move` (a tangent vector whose length 0..1 is the
-   * input strength) and turns to face it. On foot he turns on the spot; the sleigh steers in arcs.
+   * input strength) and turns to face it. On foot and in the sleigh alike he goes where the input points.
    */
   update(dt: number, move: THREE.Vector3 | null, maxSpeed: number, colliders: Collider[]): void {
     this.time += dt;
     const want = move ? Math.min(move.length(), 1) : 0;
-    const accel = this.sleigh ? 4 : 14;
+    // The sleigh handles like walking, just faster: it goes where you point, with a short glide when you let go.
+    const accel = this.sleigh ? (want > 0.05 ? 12 : 6) : 14;
     this.speed += THREE.MathUtils.clamp(want * maxSpeed - this.speed, -accel * dt, accel * dt);
 
     if (move && want > 0.05) {
@@ -161,13 +162,10 @@ export class Player {
       const angle = this.fwd.angleTo(dir);
       if (angle > 1e-4) {
         const side = Math.sign(this.up.dot(this.tmp.crossVectors(this.fwd, dir))) || 1;
-        const rate = this.sleigh ? 2.4 : 14;
+        const rate = this.sleigh ? 9 : 14;
         this.fwd.applyAxisAngle(this.up, side * Math.min(angle, rate * dt));
       }
-      // On foot, go where the stick points right away; the sleigh goes where it faces.
-      this.heading.copy(this.sleigh ? this.fwd : dir);
-    } else if (this.sleigh) {
-      this.heading.copy(this.fwd);
+      this.heading.copy(dir);
     }
 
     if (this.speed > 1e-3) {
