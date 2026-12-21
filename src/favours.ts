@@ -21,6 +21,8 @@ interface Favour {
   kids: Kid[];
   /** The snowman going up: grows over BUILD_TIME, then the kids celebrate and the family pays. */
   build?: { obj: THREE.Object3D; t: number };
+  /** The bubble over their door while they're waiting for Santa to knock. */
+  bubble?: THREE.Sprite;
 }
 
 const BUILD_TIME = 5;
@@ -42,6 +44,30 @@ export interface FavourAction {
 }
 
 const ICONS: Record<Kind, string> = { mitten: "🧤", cat: "🐈", snowman: "⛄" };
+const WHAT: Record<Kind, string> = { mitten: "a lost mitten", cat: "a cat up a tree", snowman: "a snowman" };
+
+/** A floating emoji over a door: in the world, so you spot who's asking as you walk by. */
+function emojiSprite(icon: string): THREE.Sprite {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "rgba(255,255,255,0.92)";
+  g.beginPath();
+  g.arc(64, 58, 50, 0, Math.PI * 2);
+  g.moveTo(50, 100);
+  g.lineTo(64, 124);
+  g.lineTo(78, 100);
+  g.fill();
+  g.font = "64px sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(icon, 64, 62);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+  sprite.scale.setScalar(1.3);
+  return sprite;
+}
 
 const ASKS: Record<Kind, (family: string) => string> = {
   mitten: (f) => `${f}: "I lost my mitten somewhere around the house! Could you look?"`,
@@ -56,6 +82,7 @@ const ASKS: Record<Kind, (family: string) => string> = {
 export class Favours {
   private list: Favour[] = [];
   private day = -1;
+  private time = 0;
 
   constructor(
     private readonly world: World,
@@ -78,7 +105,10 @@ export class Favours {
     for (let i = 0; i < count; i++) {
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       const house = houses[i];
-      this.list.push({ kind, house, stage: "ask", spot: new THREE.Vector3(), objects: [], kids: [], reward: kind === "cat" ? 10 : kind === "mitten" ? 8 : 9 });
+      const f: Favour = { kind, house, stage: "ask", spot: new THREE.Vector3(), objects: [], kids: [], reward: kind === "cat" ? 10 : kind === "mitten" ? 8 : 9 };
+      f.bubble = emojiSprite(ICONS[kind]);
+      this.scene.add(f.bubble);
+      this.list.push(f);
     }
   }
 
@@ -106,14 +136,13 @@ export class Favours {
 
   missions(): (MissionCard & { pos?: THREE.Vector3 })[] {
     const out: (MissionCard & { pos?: THREE.Vector3 })[] = [];
-    const asking = this.list.filter((f) => f.stage === "ask");
-    if (asking.length) {
+    for (const f of this.list.filter((f) => f.stage === "ask")) {
       out.push({
-        icon: "🙋",
-        title: asking.length > 1 ? `${asking.length} favours to do` : "Someone needs a hand",
-        detail: asking.map((f) => `${ICONS[f.kind]} ${f.house.family}`).join(" · "),
+        icon: ICONS[f.kind],
+        title: `${f.house.family} need a hand`,
+        detail: `Knock on their door: ${WHAT[f.kind]} (🪙 ${f.reward})`,
         kind: "job",
-        pos: asking[0].house.door,
+        pos: f.house.door,
       });
     }
     for (const f of this.list) {
@@ -127,7 +156,13 @@ export class Favours {
     return out;
   }
 
+  /** Where the favours are, for the minimap. */
+  dots(): { pos: THREE.Vector3; icon: string }[] {
+    return this.list.map((f) => ({ pos: f.stage === "do" && f.kind !== "mitten" ? f.spot : f.house.door, icon: ICONS[f.kind] }));
+  }
+
   private accept(f: Favour): void {
+    this.dropBubble(f);
     this.host.say(ASKS[f.kind](f.house.family));
     const dir = this.freeSpot(f.house, f.kind === "mitten" ? [7, 15] : f.kind === "cat" ? [6, 11] : [5, 8], f.kind === "cat" ? 1.8 : 1.2);
     f.spot.copy(dir).multiplyScalar(PLANET_RADIUS);
@@ -185,6 +220,13 @@ export class Favours {
 
   /** Kids wave when Santa comes over; a snowman under construction grows, then pays out. */
   update(dt: number, santa: THREE.Vector3): void {
+    this.time += dt;
+    for (const f of this.list) {
+      if (f.bubble) {
+        const up = f.house.door.clone().normalize();
+        f.bubble.position.copy(f.house.door).addScaledVector(up, 3.3 + Math.sin(this.time * 2.5 + f.reward) * 0.15);
+      }
+    }
     for (const f of this.list) {
       if (f.kind !== "snowman" || f.stage !== "do") continue;
       if (!f.build) {
@@ -222,7 +264,16 @@ export class Favours {
     f.objects.push(obj);
   }
 
+  private dropBubble(f: Favour): void {
+    if (!f.bubble) return;
+    this.scene.remove(f.bubble);
+    f.bubble.material.map?.dispose();
+    f.bubble.material.dispose();
+    f.bubble = undefined;
+  }
+
   private clear(f: Favour): void {
+    this.dropBubble(f);
     if (f.kind === "cat" && f.objects[0] && f.stage !== "ask") this.host.collider(f.objects[0].position, 0.75, false);
     for (const o of f.objects) this.scene.remove(o);
     f.objects = [];

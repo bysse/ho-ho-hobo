@@ -48,7 +48,7 @@ export class Minimap {
   }
 
   /** `cold` (0..1) makes the campfire glow and grow on the map, so the way home is easy to find. */
-  draw(dt: number, pos: THREE.Vector3, up: THREE.Vector3, forward: THREE.Vector3, target: THREE.Vector3 | null, cold = 0, extras: { pos: THREE.Vector3; color: string }[] = []): void {
+  draw(dt: number, pos: THREE.Vector3, up: THREE.Vector3, forward: THREE.Vector3, target: THREE.Vector3 | null, cold = 0, extras: { pos: THREE.Vector3; color: string }[] = [], marks: { pos: THREE.Vector3; icon: string }[] = []): void {
     this.time += dt;
     const ctx = this.ctx;
     const s = this.size;
@@ -106,6 +106,7 @@ export class Minimap {
     const fire = this.world.fire;
     const icons: Landmark[] = [...this.landmarks];
     if (this.world.cabin.obj.visible) icons.push({ pos: this.world.cabin.obj.position, icon: "🏡", size: 17 });
+    for (const m of marks) icons.push({ pos: m.pos, icon: m.icon, size: 14 }); // favours waiting
     for (const l of icons) {
       const [x, y, d] = project(l.pos);
       if (d > RANGE + 2) continue;
