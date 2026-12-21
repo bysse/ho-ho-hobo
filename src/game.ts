@@ -719,7 +719,12 @@ export class Game {
       if (this.chores.buried || this.chores.beingDugOut) moving = false; // stuck in the snow drift
       // The sleigh stays parked at camp, but owning it puts a spring in his step (Christmas magic).
       const magic = this.owns("reindeer") ? 1.35 : this.owns("sleigh") ? 1.2 : 1;
-      if (moving && this.tour.open) this.tour.close(); // driving off ends the grotto
+      // At a grotto stop the sleigh stays put; holding a direction for a moment drives off.
+      if (this.tour.open) {
+        this.driveOffFor = moving ? this.driveOffFor + dt : 0;
+        if (this.driveOffFor > 0.7) this.tour.close();
+        moving = false;
+      }
       const speed = this.tour.riding ? 9.5 : (running ? 7 : 4.2) * magic * this.chores.speedFactor;
       this.player.update(dt, moving ? move : null, speed, this.world.colliders);
 
@@ -732,6 +737,7 @@ export class Game {
       this.favours.refresh(this.s.day, this.s.day >= 24);
       this.jobs.update(dt);
       this.tour.update(dt);
+      if (this.tour.riding) this.sleighPickup();
       this.chores.update(dt, this.activity?.kind === "warm");
       this.tickSurvival(dt, running && Math.abs(this.player.speed) > 1);
       this.updateActivity();
@@ -788,6 +794,8 @@ export class Game {
     return this.owns("cabin") && this.player.pos.distanceTo(this.world.cabin.obj.position) < 4.5;
   }
 
+  /** How long a direction has been held at a grotto stop (long enough, and Santa drives off). */
+  private driveOffFor = 0;
   /** When Santa last grumbled that he's too hungry to run. */
   private tooHungryAt = 0;
 
@@ -804,6 +812,7 @@ export class Game {
     // fully dressed, ~220 s and ~85 s. Plan the route past a fire or the cocoa stand.
     const blizzard = 1 + 1.3 * this.storm;
     let cold = (0.6 + 1.0 * night) * clothes * skinny * still * blizzard;
+    if (this.tour.riding) cold *= 0.5; // tucked under the sleigh's fur rug
     if (this.activity?.kind === "warm") cold = -18;
     else if (this.nearFire()) cold = -6;
     else if (this.nearCabin()) cold = -3;
@@ -833,6 +842,13 @@ export class Game {
     flame.scale.set(size * (2 - flicker), size * flicker, size * (2 - flicker));
     flame.rotation.y += dt * 1.5;
     light.intensity = lit ? (6 + 10 * this.sky.night) * size * flicker : 0;
+  }
+
+  /** In the sleigh, Santa scoops up firewood and cans as he glides past. */
+  private sleighPickup(): void {
+    const pos = this.player.pos;
+    if (this.s.sticks < MAX_STICKS) for (const p of this.world.sticks) if (p.obj.visible && p.pos.distanceTo(pos) < 2.2) this.pickSticks(p);
+    if (this.s.cans < MAX_CANS) for (const c of this.world.cans) if (c.obj.visible && c.pos.distanceTo(pos) < 2.2) this.pickCan(c);
   }
 
   private respawnThings(): void {

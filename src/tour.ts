@@ -85,6 +85,8 @@ export class Tour {
     served: number;
   } | null = null;
   private time = 0;
+  /** Which side of the sleigh the line forms on (+1 right, -1 left): the clearer one. */
+  private lineSide = 1;
 
   constructor(
     private readonly world: World,
@@ -129,7 +131,7 @@ export class Tour {
     for (const v of this.left()) {
       out.push({
         pos: this.square(v),
-        radius: 4,
+        radius: 5.5,
         label: this.host.kidsAbout ? `🔔 Ring the sleigh bells: open the grotto in ${v.name}` : `${v.name}: the kids are all tucked up in bed`,
         run: this.host.kidsAbout ? () => this.openStop(v) : undefined,
       });
@@ -184,6 +186,20 @@ export class Tour {
   /** Ring the bells: the village's kids come running and line up beside the sleigh. */
   private openStop(v: Village): void {
     const p = this.host.player;
+    // Pull up in the middle of the square and stop dead, so the line forms in a tidy spot.
+    p.placeAt(this.square(v), p.fwd.clone());
+    p.speed = 0;
+    this.lineSide = 1;
+    const blocked = (sgn: number) => {
+      this.lineSide = sgn;
+      let n = 0;
+      for (let i = 0; i < QUEUE; i++) {
+        const at = this.slot(i);
+        for (const c of this.world.colliders) if (c.pos.distanceTo(at) < c.radius + 0.5) n++;
+      }
+      return n;
+    };
+    this.lineSide = blocked(1) <= blocked(-1) ? 1 : -1;
     this.today.done.push(v.name);
     this.host.save();
     this.host.bells();
@@ -207,7 +223,7 @@ export class Tour {
   private slot(i: number): THREE.Vector3 {
     const p = this.host.player;
     const up = p.pos.clone().normalize();
-    const side = new THREE.Vector3().crossVectors(p.fwd, up).normalize();
+    const side = new THREE.Vector3().crossVectors(p.fwd, up).normalize().multiplyScalar(this.lineSide);
     return p.pos.clone().addScaledVector(side, 1.4 + i * 0.75).addScaledVector(p.fwd, -0.2 - i * 0.12);
   }
 
@@ -252,9 +268,15 @@ export class Tour {
       st.queue.shift();
       st.front = null;
       st.stage = "waiting";
-      this.kids.act(kid, "cheer", 1.2, p.pos);
+      // Step out in front of the reindeer to celebrate, clear of the line, then head home.
       const home = st.homes.get(kid)!;
-      setTimeout(() => this.kids.leave(kid, home), 1100);
+      const up = p.pos.clone().normalize();
+      const side = new THREE.Vector3().crossVectors(p.fwd, up).normalize().multiplyScalar(this.lineSide);
+      const aside = p.pos.clone().addScaledVector(p.fwd, 2.6 + Math.random() * 0.8).addScaledVector(side, 1.6 + Math.random());
+      this.kids.walkTo(kid, aside, () => {
+        this.kids.act(kid, "cheer", 1.4, p.pos);
+        setTimeout(() => this.kids.leave(kid, home), 1400);
+      });
       if (st.queue.length) this.shuffleUp();
       else this.close();
     }
