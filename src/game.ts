@@ -7,6 +7,7 @@ import { Favours } from "./favours";
 import { Kids, type Kid } from "./kids";
 import type { Walker } from "./townsfolk";
 import { OddJobs, type Shifts } from "./oddjobs";
+import { Chores, NO_CHORES, type ChoreState } from "./chores";
 import { Finale } from "./finale";
 import { Minimap } from "./minimap";
 import { Intro, STAND_POS } from "./intro";
@@ -63,10 +64,10 @@ const PAWN_ITEMS: PawnItem[] = [
  * buying things back, but each one makes the cold nights cheaper.
  */
 const SHELTER_ITEMS: PawnItem[] = [
-  { id: "lining", name: "Bubble-Wrap Lining", price: 10, desc: "Line the box walls. Cold nights cost less belly, and you wake warmer." },
-  { id: "reflector", name: "Tin-Foil Fire Reflector", price: 15, desc: "Bounces heat back to the box. The fire burns a third slower." },
-  { id: "quilt", name: "Patchwork Quilt", price: 25, desc: "A proper blanket. Even less belly lost at night." },
-  { id: "tarp", name: "Tarp Roof", price: 40, desc: "Keeps the snow out. The cosiest box in town." },
+  { id: "lining", name: "Bubble-Wrap Lining", price: 10, desc: "No more soggy box (and lost energy) in the morning. Cold nights cost less belly." },
+  { id: "reflector", name: "Tin-Foil Fire Reflector", price: 15, desc: "The fire burns a third slower, and its embers survive the night." },
+  { id: "quilt", name: "Patchwork Quilt", price: 25, desc: "Wake up snug, not stiff as a board. Even less belly lost at night." },
+  { id: "tarp", name: "Tarp Roof", price: 40, desc: "No more digging yourself out of the snow every morning. Blizzards too." },
 ];
 
 /** Junk stand-ins (paper bags, sacks…) are not Santa's own things. */
@@ -168,6 +169,8 @@ interface SaveState {
   eve: boolean;
   /** Village odd jobs done today. */
   shifts: Shifts;
+  /** What last night left to deal with (snow, soggy flaps, stiffness). */
+  chores: ChoreState;
 }
 
 interface Mission extends MissionCard {
@@ -192,7 +195,7 @@ type Activity =
   /** Hands out over the flames, warming up much faster than just standing near. */
   | { kind: "warm" }
   /** Busy with his hands for a moment (building a snowman). */
-  | { kind: "perform"; until: number; text: string };
+  | { kind: "perform"; until: number; text: string; then?: () => void };
 
 const SING_LINES: Record<string, string> = {
   "Jingle Bells": "♪ Jingle bells, jingle bells… ♪",
@@ -260,7 +263,7 @@ interface Action {
 }
 
 function freshState(): SaveState {
-  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false, eve: false, shifts: { day: 0, done: [], fish: 0 } };
+  return { coins: 0, owned: [], warmth: 80, hunger: 70, energy: 90, hours: 8, day: 1, sticks: 0, fuel: 60, won: false, christmas: false, weight: 75, cans: 0, jobsDone: 0, jobsDay: 1, foundBags: false, eve: false, shifts: { day: 0, done: [], fish: 0 }, chores: { ...NO_CHORES } };
 }
 
 export function hasSave(): boolean {
@@ -302,6 +305,7 @@ export class Game {
   private nextRemark = 20;
   private readonly kids: Kids;
   private readonly jobs: OddJobs;
+  private readonly chores: Chores;
   /** Kids who ran out to dance to a carol, sent home when the song ends. */
   private carolKids: Kid[] = [];
   private flashback: Flashback | null = null;
@@ -331,12 +335,7 @@ export class Game {
         this.save();
       },
       say: (text) => this.hud.toast(text),
-      perform: (seconds, text, facing) => {
-        this.stopActivity();
-        this.player.placeAt(this.player.pos, facing.clone().sub(this.player.pos));
-        this.player.pose = "dig";
-        this.activity = { kind: "perform", until: this.elapsed + seconds, text };
-      },
+      perform: (seconds, text, facing) => this.perform(seconds, text, facing, "dig"),
       collider: (pos, radius, add) => {
         if (add) this.world.colliders.push({ pos: pos.clone(), radius });
         else {
@@ -376,6 +375,24 @@ export class Game {
       },
       releaseMouse: () => this.releaseMouse(),
       sound: (name) => this.audio[name](),
+    });
+    this.chores = new Chores(world, {
+      get player() {
+        return game.player;
+      },
+      get chores() {
+        return game.s.chores;
+      },
+      owns: (id) => this.owns(id),
+      get fireLit() {
+        return game.s.fuel > 0;
+      },
+      gainEnergy: (n) => (this.s.energy = clamp(this.s.energy + n)),
+      passTime: (h) => (this.s.hours += h),
+      say: (text, seconds) => this.say(text, seconds),
+      toast: (text, kind) => this.hud.toast(text, kind),
+      sound: (name) => this.audio[name](),
+      perform: (seconds, text, facing, pose, then) => this.perform(seconds, text, facing, pose, then),
     });
     world.folk.onStep = (pos) => this.audio.folkStep(1 - this.player.pos.distanceTo(pos) / 12);
 
@@ -439,6 +456,7 @@ export class Game {
     this.started = true;
     this.hud.show();
     this.touch.show(true);
+    this.chores.sync();
     if (loaded) {
       this.hud.toast(`Welcome back! ${countdown(this.s.day)}.`);
     } else {
@@ -643,7 +661,8 @@ export class Game {
       if (this.activity) moving = false; // singing: stay put until the song is done
       const runKey = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.touch.run;
       const running = !this.player.riding && moving && runKey && this.s.energy > 5;
-      let speed = running ? 7 : 4.2;
+      if (this.chores.buried) moving = false; // stuck in the snow drift
+      let speed = (running ? 7 : 4.2) * this.chores.speedFactor;
       if (this.owns("reindeer")) speed = 9.5;
       else if (this.owns("sleigh")) speed = 7;
       this.player.update(dt, moving ? move : null, speed, this.world.colliders);
@@ -656,6 +675,7 @@ export class Game {
       }
       this.favours.refresh(this.s.day, this.s.day >= 24);
       this.jobs.update(dt);
+      this.chores.update(dt, this.activity?.kind === "warm");
       this.tickSurvival(dt, running && Math.abs(this.player.speed) > 1);
       this.updateActivity();
       if (this.delivery) this.delivery.timeLeft -= dt;
@@ -802,7 +822,8 @@ export class Game {
     const eveReady = this.christmasEve && this.christmasMissing().length === 0;
     const sleepy = (s.hours >= 19 || s.hours < 5 || s.energy < 35) && !eveReady;
     const bedLabel = sleepy ? (this.owns("bag") ? "Crawl into your sleeping bag" : "Sleep in your cardboard box") : "Not sleepy yet (after 19:00)";
-    list.push(
+    // A box under snow (or with Santa still in it) is for digging out, nothing else.
+    if (!this.chores.boxBlocked) list.push(
       eveReady
         ? { pos: w.bed.pos, radius: 1.8, label: "Not tonight! It's Christmas Eve. To the Gift Depot!" }
         : sleepy
@@ -836,6 +857,7 @@ export class Game {
     }
     if (!this.christmasEve) list.push(...this.favours.actions());
     list.push(...this.jobs.actions());
+    list.push(...this.chores.actions());
     for (const house of w.houses) {
       if (house.sungDay === s.day || this.delivery?.house === house || this.favours.asking(house)) continue;
       list.push({ pos: house.door, radius: 1.8, label: `Sing a carol for ${house.family}`, run: () => this.startSinging(house) });
@@ -877,7 +899,9 @@ export class Game {
     let best: Action | null = null;
     let bestD = Infinity;
     const act = this.activity;
-    if (act?.kind === "beg") {
+    if (!act && this.chores.buried) {
+      best = this.chores.buriedAction();
+    } else if (act?.kind === "beg") {
       const nobody = this.sky.night > 0.55 ? " · nobody's about at night" : "";
       best = { pos: this.player.pos, radius: 1, label: `Begging… 🪙 ${act.earned} so far${nobody} (E to get up)`, run: () => this.stopActivity() };
     } else if (act?.kind === "wishes") {
@@ -949,6 +973,14 @@ export class Game {
     this.player.pose = "sit";
     this.activity = { kind: "beg", bench, nextRoll: this.elapsed + 1, earned: 0 };
     this.hud.toast("You hold out your cup and look hopeful…");
+  }
+
+  /** Santa works in place for a moment (no moving), then `then` runs. */
+  private perform(seconds: number, text: string, facing: THREE.Vector3, pose: "dig" | "warm", then?: () => void): void {
+    this.stopActivity();
+    this.player.placeAt(this.player.pos, facing.clone().sub(this.player.pos));
+    this.player.pose = pose;
+    this.activity = { kind: "perform", until: this.elapsed + seconds, text, then };
   }
 
   private startWarming(): void {
@@ -1088,7 +1120,10 @@ export class Game {
       this.bubble.textContent = act.text;
       this.bubble.classList.remove("hidden");
       this.placeOverHead(this.bubble);
-      if (this.elapsed >= act.until) this.stopActivity();
+      if (this.elapsed >= act.until) {
+        this.stopActivity();
+        act.then?.();
+      }
       return;
     }
     if (act.kind === "rummage") {
@@ -1369,6 +1404,7 @@ export class Game {
       const gain = overflow * 0.2 + (f.weight ?? 0);
       this.s.hunger = clamp(this.s.hunger + f.hunger);
       this.s.warmth = clamp(this.s.warmth + f.warmth);
+      if (f.warmth > 0) this.chores.thaw(); // a hot drink loosens a stiff Santa too
       this.s.energy = clamp(this.s.energy + f.energy);
       if (gain > 0) this.setWeight(this.s.weight + gain);
       this.hud.toast(gain >= 1 ? `Mmm, ${f.name.toLowerCase()}! Belly +${Math.round(gain)} 🎅` : `Mmm, ${f.name.toLowerCase()}!`, "good");
@@ -1400,7 +1436,8 @@ export class Game {
         s.hours -= 24;
         s.day++;
       }
-      s.fuel = clamp(fuelLeft);
+      // The reflector keeps a bed of embers going: one stick and it's roaring again.
+      s.fuel = clamp(this.owns("reflector") ? Math.max(fuelLeft, 10) : fuelLeft);
       s.hunger = clamp(s.hunger - slept * 2.5, 5);
       s.energy = night ? 100 : clamp(s.energy + 50);
       s.warmth = warm ? Math.max(s.warmth, inCabin || this.owns("bag") ? 100 : 75 + insulation * 7) : clamp(s.warmth - 30 + insulation * 8, 10);
@@ -1412,8 +1449,14 @@ export class Game {
       await this.christmasMorning();
       return;
     }
+    // A night in the box leaves the morning's chores (the shelter upgrades take them away).
+    if (night && !inCabin) {
+      if (!this.owns("tarp")) this.player.spawn(this.world.bed.obj.localToWorld(STAND_POS.clone()).normalize(), this.world.fire.pos);
+      this.chores.morning(s.day, BLIZZARD_DAYS.includes(s.day - 1));
+      this.save();
+    }
     if (!warm) {
-      this.hud.toast("Brr! The fire went out in the night.", "bad");
+      this.hud.toast(this.owns("reflector") ? "The fire burned low, but the reflector kept the embers glowing." : "Brr! The fire went out in the night.", "bad");
       this.audio.bad();
     }
     if (thinner >= 3) setTimeout(() => this.hud.toast(`A cold night… Santa got a bit thinner (belly -${thinner}). Must eat up before Christmas!`, "bad"), 900);
@@ -1442,6 +1485,11 @@ export class Game {
       this.save();
     });
     this.busy = false;
+    if (!this.owns("tarp")) {
+      this.player.spawn(this.world.bed.obj.localToWorld(STAND_POS.clone()).normalize(), this.world.fire.pos);
+      this.chores.morning(s.day, true);
+      this.save();
+    }
     this.hud.toast(thinner ? `The storm passed. A chilly wait… (belly -${thinner})` : "The storm passed. Snug as a bug in that box!", thinner ? "bad" : "good");
   }
 
@@ -1504,7 +1552,7 @@ export class Game {
   private missions(): Mission[] {
     const s = this.s;
     const w = this.world;
-    const list: Mission[] = [];
+    const list: Mission[] = [...this.chores.missions()];
     const bed = this.owns("cabin") ? w.cabin.pos : w.bed.pos;
     const cozy = this.owns("bag") || this.owns("cabin");
 

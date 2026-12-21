@@ -8,6 +8,7 @@ export const MODEL_NAMES = [
   "depot", "food_stand", "elf", "poker_table", "clothes_pile",
   "can", "townsfolk", "mitten", "cat", "recycler", "bench", "lamp_post", "cup",
   "job_sign", "wrap_shed", "ice_pond", "fishing_rod", "poster", "litter_paper", "litter_peel", "litter_wrapper",
+  "snow_drift", "soggy_flaps",
 ] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];
 

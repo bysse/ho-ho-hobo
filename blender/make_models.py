@@ -97,6 +97,8 @@ PALETTE = {
     "Poster": "#fbf7ea",
     "Peel": "#f2d24e",
     "Wrapper": "#e86a8a",
+    "Soggy": "#7d6243",
+    "Rope": "#c9b48a",
 }
 EMISSIVE = {"Window": 1.5, "Flame": 4.0, "FlameCore": 5.0, "Ember": 2.0}
 PALETTE.update({"Flame": "#ff8a2a", "FlameCore": "#ffe066", "Ember": "#ff5a2a"})
@@ -468,30 +470,68 @@ def box_bed():
     ]
     box = join(parts, "BoxBed")
 
-    # Upgrades the game shows once bought: bubble-wrap lining, a quilt, a tarp roof.
+    # Upgrades the game shows once bought. Each is big enough to read from the camera:
+    # bubble wrap round the outside, a quilt spilling out of the door, a tarp roof on poles.
     lining = [
-        add("cube", "BubbleWrap", loc=(-0.45, 0, 0.36), scale=(0.03, 1.8, 0.62), jitter=0.01),
-        add("cube", "BubbleWrap", loc=(0.45, 0, 0.36), scale=(0.03, 1.8, 0.62), jitter=0.01),
-        add("cube", "BubbleWrap", loc=(0, 0.9, 0.36), scale=(0.9, 0.03, 0.62), jitter=0.01),
+        add("cube", "BubbleWrap", loc=(-0.56, 0.02, 0.37), scale=(0.07, 1.86, 0.74), jitter=0.015),
+        add("cube", "BubbleWrap", loc=(0.56, 0.02, 0.37), scale=(0.07, 1.86, 0.74), jitter=0.015),
+        add("cube", "BubbleWrap", loc=(0, 1.0, 0.37), scale=(1.18, 0.07, 0.74), jitter=0.015),
+        add("cube", "BubbleWrap", loc=(0, 0.3, 0.77), scale=(1.16, 1.36, 0.06), jitter=0.015),
+        add("cube", "Twine", loc=(0, 0.3, 0.45), scale=(1.22, 0.04, 0.05)),
+        add("cube", "Twine", loc=(0, -0.4, 0.45), scale=(1.22, 0.04, 0.05)),
     ]
-    for i in range(12):
-        lining.append(add("ico", "Window", loc=(-0.43 if i % 2 else 0.43, -0.7 + (i // 2) * 0.28, 0.25 + (i % 3) * 0.15),
-                           sub=1, r=0.025))
+    for i in range(20):
+        side = -1 if i % 2 else 1
+        lining.append(add("ico", "Fur", loc=(side * 0.6, -0.8 + (i // 2) * 0.18, 0.18 + (i % 4) * 0.15), sub=1, r=0.035))
     attach(join(lining, "Lining"), box)
-    quilt = [add("cube", "Quilt", loc=(0, 0.1, 0.15), rot=(0, 0, -3), scale=(0.88, 1.3, 0.08), jitter=0.025)]
-    for i in range(6):
-        quilt.append(add("cube", "QuiltB", loc=(-0.22 + (i % 2) * 0.44, -0.35 + (i // 2) * 0.44, 0.196),
-                         rot=(0, 0, -3), scale=(0.4, 0.4, 0.01)))
-    attach(join(quilt, "Quilt"), box)
-    tarp = [
-        add("cube", "Tarp", loc=(0, 0.25, 0.8), rot=(4, 0, 0), scale=(1.3, 1.6, 0.03), jitter=0.03),
-        add("cube", "Tarp", loc=(-0.64, 0.25, 0.55), rot=(0, 75, 0), scale=(0.5, 1.6, 0.03), jitter=0.03),
-        add("cube", "Tarp", loc=(0.64, 0.25, 0.55), rot=(0, -75, 0), scale=(0.5, 1.6, 0.03), jitter=0.03),
+    quilt = [
+        add("cube", "Quilt", loc=(0, 0.15, 0.15), rot=(0, 0, -3), scale=(0.88, 1.3, 0.08), jitter=0.025),
+        # Spilling out over the front edge onto the snow.
+        add("cube", "Quilt", loc=(0.05, -0.85, 0.1), rot=(-25, 0, 6), scale=(0.8, 0.5, 0.07), jitter=0.03),
+        add("cube", "Quilt", loc=(0.1, -1.2, 0.04), rot=(-5, 0, 10), scale=(0.75, 0.4, 0.06), jitter=0.03),
     ]
-    for x in (-0.8, 0.8):
-        for y in (-0.4, 0.9):
-            tarp.append(add("ico", "Stone", loc=(x, y, 0.1), sub=1, r=0.11, jitter=0.02))
+    for i in range(6):
+        quilt.append(add("cube", "QuiltB", loc=(-0.22 + (i % 2) * 0.44, -0.3 + (i // 2) * 0.44, 0.196),
+                         rot=(0, 0, -3), scale=(0.4, 0.4, 0.01)))
+    for x in (-0.12, 0.22):
+        quilt.append(add("cube", "QuiltB", loc=(x, -1.2, 0.075), rot=(-5, 0, 10), scale=(0.3, 0.3, 0.01)))
+    attach(join(quilt, "Quilt"), box)
+    # Tarp: a pitched roof on four poles, guy ropes to stones, snow along the ridge.
+    ridge = 1.35
+    tarp = []
+    for sx in (-1, 1):
+        a = math.atan2(ridge - 0.55, 0.8)
+        tarp.append(add("cube", "Tarp", loc=(sx * 0.42, 0.15, (ridge + 0.55) / 2), rot=(0, sx * math.degrees(a), 0),
+                        scale=(math.hypot(0.8, ridge - 0.55) + 0.1, 2.5, 0.03), jitter=0.02))
+        tarp.append(add("cube", "Snow", loc=(sx * 0.3, 0.15, (ridge + 0.55) / 2 + 0.22), rot=(0, sx * math.degrees(a), 0),
+                        scale=(0.45, 2.4, 0.05), jitter=0.02))
+        for y in (-1.05, 1.35):
+            tarp.append(add("cyl", "WoodDark", loc=(sx * 0.82, y, 0.3), v=5, r=0.03, d=0.6))
+            tarp.append(add("cyl", "Rope", loc=(sx * 1.0, y, 0.28), rot=(0, sx * 50, 0), v=4, r=0.01, d=0.5))
+            tarp.append(add("ico", "Stone", loc=(sx * 1.18, y, 0.08), sub=1, r=0.1, jitter=0.02))
+    for y in (-1.05, 1.35):
+        tarp.append(add("cyl", "WoodDark", loc=(0, y, ridge / 2), v=5, r=0.035, d=ridge))
+    tarp.append(add("cyl", "WoodDark", loc=(0, 0.15, ridge), rot=(90, 0, 0), v=5, r=0.03, d=2.5))
     attach(join(tarp, "Tarp"), box)
+
+
+def snow_drift():
+    """Snow piled over Santa's box overnight (it's a child of the box, so it uses the box's frame)."""
+    parts = [add("sphere", "Snow", loc=(0, 0.05, 0.25), seg=12, rings=7, r=1.0, scale=(0.78, 1.25, 0.72), jitter=0.06)]
+    for x, y, r in ((0.45, -0.75, 0.3), (-0.4, 0.6, 0.32), (0.15, 1.05, 0.28), (-0.45, -0.8, 0.26), (0.42, 0.45, 0.28)):
+        parts.append(add("ico", "Snow2", loc=(x * 0.9, y * 0.95, 0.06), sub=2, r=r, scale=(1, 1, 0.7), jitter=0.04))
+    join(parts, "SnowDrift")
+
+
+def soggy_flaps():
+    """Two sagging, wet cardboard flaps, carried to the fire to dry."""
+    parts = [
+        add("cube", "Soggy", loc=(0, 0, 0.0), rot=(0, 0, 8), scale=(0.7, 0.05, 0.55), jitter=0.03),
+        add("cube", "Soggy", loc=(0.05, -0.04, -0.06), rot=(0, 0, -6), scale=(0.65, 0.05, 0.5), jitter=0.03),
+    ]
+    for i in range(5):
+        parts.append(add("ico", "Hole", loc=(-0.25 + i * 0.12, -0.04, -0.3 - (i % 2) * 0.05), sub=1, r=0.025))
+    join(parts, "SoggyFlaps")
 
 
 def campfire():
@@ -1002,6 +1042,8 @@ MODELS = {
     "litter_paper": litter_paper,
     "litter_peel": litter_peel,
     "litter_wrapper": litter_wrapper,
+    "snow_drift": snow_drift,
+    "soggy_flaps": soggy_flaps,
 }
 
 

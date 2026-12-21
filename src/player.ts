@@ -29,6 +29,10 @@ export class Player {
   private readonly carried: THREE.Group;
   /** Activity pose: sitting on a bench to beg, or singing at a door. */
   pose: "none" | "sit" | "sing" | "dig" | "grotto" | "fish" | "warm" = "none";
+  /** Holding something out in front (soggy cardboard flaps). */
+  holding = false;
+  /** Stiff with cold: short shuffling steps and a shiver. */
+  stiff = false;
   /** Waving one hand (answering a child on the bench). */
   waving = false;
   private readonly cup: THREE.Group;
@@ -278,13 +282,13 @@ export class Player {
       const sw = Math.sin(this.phase);
       if (moving > 0.25 && Math.sign(sw) !== Math.sign(this.lastSwing)) this.onStep?.();
       this.lastSwing = sw;
-      const swing = sw * 0.7 * moving;
+      const swing = sw * (this.stiff ? 0.25 : 0.7) * moving;
       this.legL.rotation.x = swing;
       this.legR.rotation.x = -swing;
-      const carry = this.carried.visible;
+      const carry = this.carried.visible || this.holding;
       this.armL.rotation.set(carry ? -1.1 : -swing * 0.8, 0, 0);
       this.armR.rotation.set(carry ? -1.1 : swing * 0.8, 0, 0);
-      this.santa.rotation.z = 0;
+      this.santa.rotation.z = this.stiff ? Math.sin(t * 38) * 0.025 : 0; // shivering
       this.santa.position.set(0, Math.abs(Math.cos(this.phase)) * 0.06 * moving, 0);
     }
     // Idle breathing and a little head wobble.
