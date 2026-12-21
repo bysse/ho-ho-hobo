@@ -28,7 +28,7 @@ export class Player {
   readonly body: THREE.Object3D;
   private readonly carried: THREE.Group;
   /** Activity pose: sitting on a bench to beg, or singing at a door. */
-  pose: "none" | "sit" | "sing" | "dig" | "grotto" | "fish" = "none";
+  pose: "none" | "sit" | "sing" | "dig" | "grotto" | "fish" | "warm" = "none";
   /** Waving one hand (answering a child on the bench). */
   waving = false;
   private readonly cup: THREE.Group;
@@ -258,6 +258,15 @@ export class Player {
         this.reindeer.position.y = Math.abs(Math.sin(this.phase * 0.8)) * 0.18 * moving;
         this.reindeer.rotation.x = Math.sin(this.phase * 0.8) * 0.06 * moving;
       }
+    } else if (this.pose === "warm") {
+      // Leaning in, palms out over the flames, rubbing them now and then.
+      this.santa.position.set(0, 0, 0);
+      this.santa.rotation.set(0.12, 0, 0);
+      this.legL.rotation.x = this.legR.rotation.x = 0;
+      const rub = Math.sin(t * 9) * 0.12 * (Math.sin(t * 0.8) > 0.3 ? 1 : 0);
+      this.armL.rotation.set(-1.35, 0, -0.25 + rub);
+      this.armR.rotation.set(-1.35, 0, 0.25 - rub);
+      this.santa.position.y = Math.abs(Math.sin(t * 1.5)) * 0.01;
     } else if (this.pose === "sing") {
       // Arms up, swaying along to the carol.
       this.santa.position.set(0, Math.abs(Math.sin(t * 4)) * 0.04, 0);

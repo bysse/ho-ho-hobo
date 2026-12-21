@@ -189,6 +189,8 @@ type Activity =
   | { kind: "rummage"; until: number; find: Find; choosing: boolean }
   /** Full suit only: children queue up at the bench to tell Santa their wishes. */
   | { kind: "wishes"; bench: Spot; nextKid: number; earned: number; kid: Kid | null; from: THREE.Vector3; stage: "coming" | "wish" | "reply"; stageUntil: number; wish: string }
+  /** Hands out over the flames, warming up much faster than just standing near. */
+  | { kind: "warm" }
   /** Busy with his hands for a moment (building a snowman). */
   | { kind: "perform"; until: number; text: string };
 
@@ -253,6 +255,8 @@ interface Action {
   radius: number;
   label: string;
   run?: () => void;
+  /** Counts as this much closer when actions overlap (the fire beats the box next to it). */
+  priority?: number;
 }
 
 function freshState(): SaveState {
@@ -633,7 +637,7 @@ export class Game {
       const move = this.camFwd.clone().multiplyScalar(forward).addScaledVector(right, strafe);
       if (move.lengthSq() > 1) move.normalize();
       let moving = move.lengthSq() > 0.0025;
-      if (moving && (this.activity?.kind === "beg" || this.activity?.kind === "wishes")) this.stopActivity();
+      if (moving && (this.activity?.kind === "beg" || this.activity?.kind === "wishes" || this.activity?.kind === "warm")) this.stopActivity();
       if (moving && !this.activity && this.jobs.seated) this.jobs.standUp();
       if (moving && this.activity?.kind === "rummage" && this.activity.choosing) this.chooseFind(false); // walking off leaves it
       if (this.activity) moving = false; // singing: stay put until the song is done
@@ -720,7 +724,8 @@ export class Game {
     // fully dressed, ~220 s and ~85 s. Plan the route past a fire or the cocoa stand.
     const blizzard = 1 + 1.3 * this.storm;
     let cold = (0.6 + 1.0 * night) * clothes * skinny * still * blizzard;
-    if (this.nearFire()) cold = -6;
+    if (this.activity?.kind === "warm") cold = -18;
+    else if (this.nearFire()) cold = -6;
     else if (this.nearCabin()) cold = -3;
     else if (this.player.pos.distanceTo(this.world.food.obj.position) < 3.5) cold = -1.5; // the cocoa stand's urn
     s.warmth = clamp(s.warmth - cold * dt);
@@ -801,17 +806,19 @@ export class Game {
       eveReady
         ? { pos: w.bed.pos, radius: 1.8, label: "Not tonight! It's Christmas Eve. To the Gift Depot!" }
         : sleepy
-        ? { pos: w.bed.pos, radius: 1.8, label: bedLabel, run: () => this.sleep(false) }
+        ? { pos: w.bed.pos, radius: 1.8, label: bedLabel, run: () => this.sleep(false), priority: 2.5 } // bedtime: the box side of the fire is for sleeping
         : this.storm > 0.3
-        ? { pos: w.bed.pos, radius: 1.8, label: "Crawl into the box and wait out the blizzard", run: () => this.waitOutStorm() }
+        ? { pos: w.bed.pos, radius: 1.8, label: "Crawl into the box and wait out the blizzard", run: () => this.waitOutStorm(), priority: 2.5 }
         : { pos: w.bed.pos, radius: 1.8, label: "Fix up your shelter", run: () => this.openShelter() },
     );
     if (this.owns("cabin")) {
       list.push({ pos: w.cabin.pos, radius: 2.2, label: sleepy ? "Sleep in your cozy cabin" : "Your cabin (sleep after 19:00)", run: sleepy ? () => this.sleep(true) : undefined });
     }
 
-    const fireLabel = s.sticks > 0 ? `Add firewood (${s.sticks}) · 🔥 ${Math.ceil(s.fuel)}%` : s.fuel > 0 ? "Warm your hands" : "The fire is out. Find sticks!";
-    list.push({ pos: w.fire.pos, radius: 2.2, label: fireLabel, run: s.sticks > 0 ? () => this.feedFire() : undefined });
+    // The fire sits right in front of the box: when both are in reach, the fire wins.
+    if (s.sticks > 0) list.push({ pos: w.fire.pos, radius: 2.4, label: `Add firewood (${s.sticks}) · 🔥 ${Math.ceil(s.fuel)}%`, run: () => this.feedFire(), priority: 2 });
+    else if (s.fuel > 0) list.push({ pos: w.fire.pos, radius: 2.4, label: s.warmth < 98 ? "Warm your hands by the fire" : "Toasty warm already", run: s.warmth < 98 ? () => this.startWarming() : undefined, priority: 1 });
+    else list.push({ pos: w.fire.pos, radius: 2.4, label: "The fire is out. Find sticks!", priority: 1 });
 
     if (s.sticks < MAX_STICKS) {
       for (const pile of w.sticks) if (pile.obj.visible) list.push({ pos: pile.pos, radius: 1.6, label: "Pick up sticks", run: () => this.pickSticks(pile) });
@@ -875,6 +882,8 @@ export class Game {
     } else if (act?.kind === "wishes") {
       const nobody = this.kidsAbout ? "" : " · the kids are home now";
       best = { pos: this.player.pos, radius: 1, label: `Hearing wishes… 🪙 ${act.earned}${nobody} (E to get up)`, run: () => this.stopActivity() };
+    } else if (act?.kind === "warm") {
+      best = { pos: this.player.pos, radius: 1, label: `Warming up… 🌡️ ${Math.round(this.s.warmth)}% (E or move to stop)`, run: () => this.stopActivity() };
     } else if (!act && this.jobs.seated) {
       best = this.jobs.seatedAction();
     } else if (act) {
@@ -883,9 +892,10 @@ export class Game {
       for (const a of this.actions()) {
         if (this.sayUntil && !a.run) continue; // let Santa's mutter be seen; only real actions cut it short
         const d = this.player.pos.distanceTo(a.pos);
-        if (d < a.radius && d < bestD) {
+        const rank = d - (a.priority ?? 0);
+        if (d < a.radius && rank < bestD) {
           best = a;
-          bestD = d;
+          bestD = rank;
         }
       }
     }
@@ -938,6 +948,14 @@ export class Game {
     this.player.pose = "sit";
     this.activity = { kind: "beg", bench, nextRoll: this.elapsed + 1, earned: 0 };
     this.hud.toast("You hold out your cup and look hopeful…");
+  }
+
+  private startWarming(): void {
+    const fire = this.world.fire.pos;
+    this.player.placeAt(this.player.pos, fire.clone().sub(this.player.pos));
+    this.player.pose = "warm";
+    this.activity = { kind: "warm" };
+    this.say(["Ahh… that's the stuff.", "Toasty toes. Well, toes.", "Ooh, warm warm warm."][Math.floor(Math.random() * 3)], 2);
   }
 
   private startWishes(bench: Spot): void {
@@ -1055,6 +1073,16 @@ export class Game {
       return;
     }
     if (act.kind === "wishes") return this.updateWishes(act);
+    if (act.kind === "warm") {
+      if (this.s.fuel <= 0) {
+        this.stopActivity();
+        this.say("The fire's gone out!");
+      } else if (this.s.warmth >= 100) {
+        this.stopActivity();
+        this.say("Toasty! Ho ho.");
+      }
+      return;
+    }
     if (act.kind === "perform") {
       this.bubble.textContent = act.text;
       this.bubble.classList.remove("hidden");
