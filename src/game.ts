@@ -54,8 +54,8 @@ const PAWN_ITEMS: PawnItem[] = [
   { id: "coat", name: "Red Coat", price: 60, desc: "The famous coat (patched). Much warmer, and people tip a proper Santa.", replaces: "poncho" },
   { id: "hat", name: "Santa Hat", price: 40, desc: "Your iconic hat. Warm, and carols pay more.", replaces: "cosy" },
   { id: "bag", name: "Sleeping Bag", price: 80, desc: "Sleep snug even if the campfire dies overnight." },
-  { id: "sleigh", name: "Sleigh", price: 150, desc: "Glide over the snow. Much faster than walking." },
-  { id: "reindeer", name: "Reindeer", price: 260, desc: "Your old friend pulls the sleigh: faster still, and deliveries pay 50% more.", needs: "sleigh" },
+  { id: "sleigh", name: "Sleigh", price: 150, desc: "Parked at camp, ready for Christmas Eve. Its magic puts a spring in your step: you walk faster." },
+  { id: "reindeer", name: "Reindeer", price: 260, desc: "Your old friend, back at camp: you walk faster still, and deliveries pay 50% more.", needs: "sleigh" },
   { id: "cabin", name: "Cozy Cabin", price: 500, desc: "Home sweet home. No more cold nights. Buy it back to win!" },
 ];
 
@@ -533,6 +533,10 @@ export class Game {
       this.player.setCarrying(false);
     }
     this.s.hours = Math.max(this.s.hours, 22);
+    // Off the ground at last: into the sleigh parked at camp.
+    this.world.parkSleigh(false, false);
+    this.player.setSleigh(true);
+    this.player.setReindeer(this.owns("reindeer"));
     this.finale = new Finale(this.player, this.world, this.camera, this.audio, this.mainScene);
   }
 
@@ -541,6 +545,9 @@ export class Game {
     if (!f) return;
     this.finale = null;
     f.finish();
+    this.player.setSleigh(false);
+    this.player.setReindeer(false);
+    this.world.parkSleigh(this.owns("sleigh"), this.owns("reindeer"));
     this.resetCamera();
     const s = this.s;
     s.eve = true;
@@ -586,8 +593,7 @@ export class Game {
     box.getObjectByName("Tarp")!.visible = this.owns("tarp");
     this.world.fire.reflector.visible = this.owns("reflector");
     this.player.setWeight(this.s.weight);
-    this.player.setSleigh(this.owns("sleigh"));
-    this.player.setReindeer(this.owns("reindeer"));
+    this.world.parkSleigh(this.owns("sleigh"), this.owns("reindeer"));
     this.world.sleepingBag.visible = this.owns("bag");
     if (this.owns("cabin")) this.world.showCabin();
   }
@@ -671,9 +677,9 @@ export class Game {
       }
       const running = !this.player.riding && moving && runKey && this.s.energy > 5 && !famished;
       if (this.chores.buried || this.chores.beingDugOut) moving = false; // stuck in the snow drift
-      let speed = (running ? 7 : 4.2) * this.chores.speedFactor;
-      if (this.owns("reindeer")) speed = 9.5;
-      else if (this.owns("sleigh")) speed = 7;
+      // The sleigh stays parked at camp, but owning it puts a spring in his step (Christmas magic).
+      const magic = this.owns("reindeer") ? 1.35 : this.owns("sleigh") ? 1.2 : 1;
+      const speed = (running ? 7 : 4.2) * magic * this.chores.speedFactor;
       this.player.update(dt, moving ? move : null, speed, this.world.colliders);
 
       this.s.hours += dt * HOURS_PER_SECOND;

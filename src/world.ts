@@ -87,6 +87,9 @@ export class World {
   readonly recycler: Spot;
   readonly cabin: Spot;
   readonly sleepingBag: THREE.Object3D;
+  /** Santa's sleigh, parked at camp once it's bought back (and the reindeer, harnessed up). */
+  readonly sleigh: THREE.Object3D;
+  readonly reindeer: THREE.Object3D;
   readonly folk: Townsfolk;
   readonly villages: Village[] = [];
   readonly jobs: JobSites = { posts: [], pond: null! };
@@ -112,6 +115,15 @@ export class World {
     this.sleepingBag.scale.setScalar(0.62);
     this.sleepingBag.visible = false;
     this.bed.obj.add(this.sleepingBag);
+
+    const sleighDir = near(camp, 3.2, 0.6);
+    this.sleigh = this.add("sleigh", sleighDir, { facing: point(near(camp, 3.4, 4)) });
+    this.reindeer = model("reindeer");
+    this.reindeer.scale.setScalar(0.9);
+    this.reindeer.position.set(0, 0, 2.0);
+    this.sleigh.add(this.reindeer);
+    this.sleigh.visible = this.reindeer.visible = false;
+    this.reserve(sleighDir, 2.2);
 
     const fireObj = this.add("campfire", fireDir, { yaw: 0.3 });
     this.colliders.push({ pos: fireObj.position.clone(), radius: 0.6 });
@@ -267,6 +279,16 @@ export class World {
     this.scatter("tree", 260, 0.55, 1.6, () => 0.8 + this.rand() * 0.7);
     this.scatter("rock", 70, 0.7, 1.2, () => 0.6 + this.rand() * 0.9);
     this.scatter("bush", 80, 0, 1.0, () => 0.7 + this.rand() * 0.5);
+  }
+
+  /** Park the sleigh (and the reindeer) at camp, solid once it's there. */
+  parkSleigh(sleigh: boolean, reindeer: boolean): void {
+    if (sleigh && !this.sleigh.visible) {
+      for (const z of [-0.6, 0.6]) this.colliders.push({ pos: this.sleigh.localToWorld(new THREE.Vector3(0, 0, z)), radius: 0.75 });
+    }
+    if (reindeer && !this.reindeer.visible) this.colliders.push({ pos: this.sleigh.localToWorld(new THREE.Vector3(0, 0, 2.1)), radius: 0.55 });
+    this.sleigh.visible = sleigh;
+    this.reindeer.visible = sleigh && reindeer;
   }
 
   showCabin(): void {
