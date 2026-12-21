@@ -64,10 +64,10 @@ const PAWN_ITEMS: PawnItem[] = [
  * buying things back, but each one makes the cold nights cheaper.
  */
 const SHELTER_ITEMS: PawnItem[] = [
-  { id: "lining", name: "Bubble-Wrap Lining", price: 10, desc: "No more soggy box (and lost energy) in the morning. Cold nights cost less belly." },
-  { id: "reflector", name: "Tin-Foil Fire Reflector", price: 15, desc: "The fire burns a third slower, and its embers survive the night." },
-  { id: "quilt", name: "Patchwork Quilt", price: 25, desc: "Wake up snug, not stiff as a board. Even less belly lost at night." },
-  { id: "tarp", name: "Tarp Roof", price: 40, desc: "No more digging yourself out of the snow every morning. Blizzards too." },
+  { id: "lining", name: "Bubble-Wrap Lining", price: 5, desc: "No more soggy box (and lost energy) in the morning. Cold nights cost less belly." },
+  { id: "reflector", name: "Tin-Foil Fire Reflector", price: 8, desc: "The fire burns a third slower, and its embers survive the night." },
+  { id: "quilt", name: "Patchwork Quilt", price: 12, desc: "Wake up snug, not stiff as a board. Even less belly lost at night." },
+  { id: "tarp", name: "Tarp Roof", price: 20, desc: "No more digging yourself out of the snow every morning. Blizzards too." },
 ];
 
 /** Junk stand-ins (paper bags, sacks…) are not Santa's own things. */
@@ -376,7 +376,7 @@ export class Game {
       releaseMouse: () => this.releaseMouse(),
       sound: (name) => this.audio[name](),
     });
-    this.chores = new Chores(world, {
+    this.chores = new Chores(world, this.kids, {
       get player() {
         return game.player;
       },
@@ -386,6 +386,9 @@ export class Game {
       owns: (id) => this.owns(id),
       get fireLit() {
         return game.s.fuel > 0;
+      },
+      get fullSuit() {
+        return game.fullSuit;
       },
       gainEnergy: (n) => (this.s.energy = clamp(this.s.energy + n)),
       passTime: (h) => (this.s.hours += h),
@@ -661,7 +664,7 @@ export class Game {
       if (this.activity) moving = false; // singing: stay put until the song is done
       const runKey = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.touch.run;
       const running = !this.player.riding && moving && runKey && this.s.energy > 5;
-      if (this.chores.buried) moving = false; // stuck in the snow drift
+      if (this.chores.buried || this.chores.beingDugOut) moving = false; // stuck in the snow drift
       let speed = (running ? 7 : 4.2) * this.chores.speedFactor;
       if (this.owns("reindeer")) speed = 9.5;
       else if (this.owns("sleigh")) speed = 7;
@@ -899,7 +902,9 @@ export class Game {
     let best: Action | null = null;
     let bestD = Infinity;
     const act = this.activity;
-    if (!act && this.chores.buried) {
+    if (this.chores.beingDugOut) {
+      best = null; // the kids are on it
+    } else if (!act && this.chores.buried) {
       best = this.chores.buriedAction();
     } else if (act?.kind === "beg") {
       const nobody = this.sky.night > 0.55 ? " · nobody's about at night" : "";

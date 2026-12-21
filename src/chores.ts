@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { model } from "./assets";
 import type { MissionCard } from "./hud";
+import type { Kid, Kids } from "./kids";
 import type { Player } from "./player";
 import type { World } from "./world";
 
@@ -28,6 +29,8 @@ export interface ChoreHost {
   readonly chores: ChoreState;
   owns(id: "lining" | "quilt" | "tarp" | "bag"): boolean;
   readonly fireLit: boolean;
+  /** Looking like Santa again: the neighbours' kids dig him out, and the chores stop. */
+  readonly fullSuit: boolean;
   gainEnergy(n: number): void;
   passTime(hours: number): void;
   say(text: string, seconds?: number): void;
@@ -58,8 +61,12 @@ export class Chores {
   private lastShove = -10;
   private time = 0;
 
+  /** Kids digging Santa out of the drift, and when they're done. */
+  private helpers: { kids: Kid[]; until: number } | null = null;
+
   constructor(
     private readonly world: World,
+    private readonly kids: Kids,
     private readonly host: ChoreHost,
   ) {
     this.drift = model("snow_drift");
@@ -97,9 +104,10 @@ export class Chores {
     // Sitting out a blizzard in the afternoon only brings the snow, not a damp, stiff night.
     const harsh = day >= HARSH_FROM && !blizzard;
     const spared: string[] = [];
+    if (this.host.fullSuit) return this.helpedOut(!this.host.owns("tarp"));
     if (!this.host.owns("tarp")) {
-      c.buried = blizzard ? 8 : 5;
-      c.snow = blizzard ? 14 : 8;
+      c.buried = 3;
+      c.snow = blizzard ? 8 : 4;
     } else spared.push("the tarp kept the snow off");
     if (harsh && !this.host.owns("lining")) {
       c.soggy = 1;
@@ -154,6 +162,7 @@ export class Chores {
   update(dt: number, warmingAtFire: boolean): void {
     this.time += dt;
     const c = this.c;
+    this.updateHelpers();
     if (c.stiff && warmingAtFire) {
       this.warmedFor += dt;
       if (this.warmedFor > 2.5) this.thaw();
@@ -164,6 +173,57 @@ export class Chores {
       const wobble = Math.max(0, 1 - (this.time - this.lastShove) * 4);
       this.drift.rotation.z = Math.sin(this.time * 40) * 0.04 * wobble;
     }
+  }
+
+  /**
+   * The real Santa doesn't dig himself out: the kids come round with spades, the neighbours bring
+   * a dry blanket and a cocoa. No chores, just a nice morning.
+   */
+  private helpedOut(snowed: boolean): void {
+    const c = this.c;
+    Object.assign(c, { buried: 0, snow: 0, soggy: 0, stiff: false });
+    if (!snowed) {
+      setTimeout(() => this.host.toast("🏕️ The neighbours dropped off a dry blanket and a cocoa. What a morning!", "good"), 2400);
+      return this.sync();
+    }
+    this.drift.visible = true;
+    this.drift.scale.setScalar(1);
+    this.host.player.root.visible = false;
+    this.host.say("Mmmf! …is someone digging?", 2.2);
+    const box = this.world.bed.obj;
+    const kids: Kid[] = [];
+    for (let i = 0; i < 3; i++) {
+      const at = box.localToWorld(new THREE.Vector3([-1.3, 1.3, 0][i], 0, [0.4, -0.2, 1.9][i]));
+      const kid = this.kids.spawn(at, box.position);
+      this.kids.act(kid, "cheer", 5, box.position);
+      kids.push(kid);
+    }
+    this.helpers = { kids, until: this.time + 4.5 };
+    this.host.toast("\"Santa's stuck! Dig, everyone, dig!\"");
+  }
+
+  private updateHelpers(): void {
+    const h = this.helpers;
+    if (!h) return;
+    const left = (h.until - this.time) / 4.5;
+    this.drift.scale.setScalar(Math.max(0.05, left));
+    if (left > 0) return;
+    this.helpers = null;
+    this.drift.visible = false;
+    this.host.player.root.visible = true;
+    this.host.say("Ho ho ho! Thank you, little ones!", 2.4);
+    this.host.toast("🏕️ The kids dug you out, and the neighbours brought a dry blanket and a cocoa.", "good");
+    this.host.sound("pickup");
+    const home = this.world.bed.obj.localToWorld(new THREE.Vector3(0, 0, 9));
+    for (const k of h.kids) {
+      this.kids.act(k, "wave", 1.5, this.host.player.pos);
+      setTimeout(() => this.kids.leave(k, home), 1500 + Math.random() * 800);
+    }
+  }
+
+  /** Santa can't move while the kids are still digging. */
+  get beingDugOut(): boolean {
+    return !!this.helpers;
   }
 
   /** Warmed through (by the fire or a hot drink): no longer stiff. */
@@ -209,7 +269,7 @@ export class Chores {
   }
 
   private dryFlaps(): void {
-    this.host.perform(3, "*steam* Drying nicely…", this.world.fire.pos, "warm", () => {
+    this.host.perform(2, "*steam* Drying nicely…", this.world.fire.pos, "warm", () => {
       this.c.soggy = 3;
       this.host.say("Crispy! Well, crispy-ish.", 1.6);
       this.sync();
