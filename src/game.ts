@@ -57,7 +57,7 @@ const PAWN_ITEMS: PawnItem[] = [
   { id: "bag", name: "Sleeping Bag", price: 80, desc: "Sleep snug even if the campfire dies overnight." },
   { id: "sleigh", name: "Sleigh", price: 150, desc: "Parked at camp, ready for Christmas Eve. Its magic puts a spring in your step: you walk faster." },
   { id: "reindeer", name: "Reindeer", price: 260, desc: "Your old friend, back at camp: you walk faster still, and deliveries pay 50% more.", needs: "sleigh" },
-  { id: "cabin", name: "Cozy Cabin", price: 500, desc: "Home sweet home. No more cold nights. Buy it back to win!" },
+  { id: "cabin", name: "Cozy Cabin", price: 500, desc: "Home sweet home. No more cold nights, and once everything's back you can sleep right through to Christmas Eve." },
 ];
 
 /**
@@ -698,7 +698,11 @@ export class Game {
       const look = this.touch.takeLook();
       if (look.x || look.y) this.look(look.x * 1.6, look.y * 1.6);
       toTangent(this.camFwd, p.up);
-      const forward = THREE.MathUtils.clamp(this.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]) + this.touch.throttle, -1, 1);
+      let forward = THREE.MathUtils.clamp(this.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]) + this.touch.throttle, -1, 1);
+      // In the sleigh, back is the brake: it slows the sleigh down instead of turning it round.
+      const braking = this.tour.riding && (this.keys.has("KeyS") || this.keys.has("ArrowDown"));
+      if (braking) forward = Math.max(forward, 0);
+      p.braking = braking;
       const strafe = THREE.MathUtils.clamp(this.axis(["KeyA"], ["KeyD"]) + this.touch.turn, -1, 1);
       const right = new THREE.Vector3().crossVectors(this.camFwd, p.up);
       const move = this.camFwd.clone().multiplyScalar(forward).addScaledVector(right, strafe);
@@ -915,7 +919,9 @@ export class Game {
         : { pos: w.bed.pos, radius: 1.8, label: "Fix up your shelter", run: () => this.openShelter() },
     );
     if (this.owns("cabin")) {
-      list.push({ pos: w.cabin.pos, radius: 2.2, label: sleepy ? "Sleep in your cozy cabin" : "Your cabin (sleep after 19:00)", run: sleepy ? () => this.sleep(true) : undefined });
+      // Everything back where it belongs: no need to wait around, sleep till the big night.
+      if (this.readyForEve) list.push({ pos: w.cabin.pos, radius: 2.2, label: "🎄 Sleep until Christmas Eve, then fly!", run: () => this.skipToEve(), priority: 1 });
+      else list.push({ pos: w.cabin.pos, radius: 2.2, label: sleepy ? "Sleep in your cozy cabin" : "Your cabin (sleep after 19:00)", run: sleepy ? () => this.sleep(true) : undefined });
     }
 
     // The fire sits right in front of the box. Carrying sticks, feeding the fire always comes first
@@ -1621,14 +1627,42 @@ export class Game {
     this.busy = false;
   }
 
+  /** The cabin is back. Not the end: that's Christmas Eve's flight, which the cabin can skip ahead to. */
   private async win(): Promise<void> {
     this.busy = true;
     this.s.won = true;
     this.save();
     this.audio.voice("hohoho");
-    await this.hud.fade("🏠 You bought back your cabin! 🏠<br><small>Ho ho home! Thanks for playing.</small>", () => {});
+    await this.hud.fade("🏠 You bought back your cabin! 🏠<br><small>Ho ho home!</small>", () => {});
     this.busy = false;
-    this.hud.toast("Your cabin is next to the old campfire.", "good");
+    const missing = this.christmasMissing();
+    this.hud.toast(
+      this.readyForEve ? "Everything's back where it belongs! Sleep in the cabin to skip ahead to Christmas Eve. 🎄" : `Your cabin is by the old campfire. Before Christmas Eve: ${missing.join(", ")}.`,
+      "good",
+    );
+  }
+
+  /** Everything ready for the flight, with Christmas Eve still to come. */
+  private get readyForEve(): boolean {
+    return !this.s.eve && this.s.day <= 24 && !this.christmasEve && this.christmasMissing().length === 0;
+  }
+
+  /** Sleep in the cabin right through to Christmas Eve night, and take off. */
+  private async skipToEve(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.stopActivity();
+    this.audio.lullaby();
+    const s = this.s;
+    await this.hud.fade("Zzz… zzz…<br><small>Christmas Eve!</small>", () => {
+      s.day = 24;
+      s.hours = 22;
+      s.warmth = s.energy = 100;
+      s.hunger = Math.max(s.hunger, 80);
+      this.save();
+    });
+    this.busy = false;
+    this.startFinale();
   }
 
   // ------------------------------------------------------------------ missions

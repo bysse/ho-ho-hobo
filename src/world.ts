@@ -116,8 +116,8 @@ export class World {
     this.sleepingBag.visible = false;
     this.bed.obj.add(this.sleepingBag);
 
-    const sleighDir = near(camp, 3.2, 0.6);
-    this.sleigh = this.add("sleigh", sleighDir, { facing: point(near(camp, 3.4, 4)) });
+    const sleighDir = near(camp, -3.4, 0.8);
+    this.sleigh = this.add("sleigh", sleighDir, { facing: point(near(camp, -3.6, 4)) });
     this.reindeer = model("reindeer");
     this.reindeer.scale.setScalar(0.9);
     this.reindeer.position.set(0, 0, 2.0);

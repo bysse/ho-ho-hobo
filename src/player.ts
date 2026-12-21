@@ -29,6 +29,8 @@ export class Player {
   private readonly carried: THREE.Group;
   /** Activity pose: sitting on a bench to beg, or singing at a door. */
   pose: "none" | "sit" | "sing" | "dig" | "grotto" | "fish" | "warm" = "none";
+  /** In the sleigh: hauling on the reins to stop. */
+  braking = false;
   /** Holding something out in front (soggy cardboard flaps). */
   holding = false;
   /** Stiff with cold: short shuffling steps and a shiver. */
@@ -158,8 +160,9 @@ export class Player {
     this.time += dt;
     const want = move ? Math.min(move.length(), 1) : 0;
     // The sleigh handles like walking, just faster: it goes where you point, with a short glide when you let go.
-    const accel = this.sleigh ? (want > 0.05 ? 12 : 6) : 14;
-    this.speed += THREE.MathUtils.clamp(want * maxSpeed - this.speed, -accel * dt, accel * dt);
+    const brake = this.sleigh && this.braking;
+    const accel = brake ? 22 : this.sleigh ? (want > 0.05 ? 12 : 6) : 14;
+    this.speed += THREE.MathUtils.clamp((brake ? 0 : want * maxSpeed) - this.speed, -accel * dt, accel * dt);
 
     if (move && want > 0.05) {
       const dir = toTangent(move.clone(), this.up);
