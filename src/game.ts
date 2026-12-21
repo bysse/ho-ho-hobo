@@ -806,7 +806,7 @@ export class Game {
       eveReady
         ? { pos: w.bed.pos, radius: 1.8, label: "Not tonight! It's Christmas Eve. To the Gift Depot!" }
         : sleepy
-        ? { pos: w.bed.pos, radius: 1.8, label: bedLabel, run: () => this.sleep(false), priority: 2.5 } // bedtime: the box side of the fire is for sleeping
+        ? { pos: w.bed.pos, radius: 1.8, label: bedLabel, run: () => this.sleep(false), priority: 2.5 } // bedtime: the box beats warming hands (but not adding wood)
         : this.storm > 0.3
         ? { pos: w.bed.pos, radius: 1.8, label: "Crawl into the box and wait out the blizzard", run: () => this.waitOutStorm(), priority: 2.5 }
         : { pos: w.bed.pos, radius: 1.8, label: "Fix up your shelter", run: () => this.openShelter() },
@@ -815,8 +815,9 @@ export class Game {
       list.push({ pos: w.cabin.pos, radius: 2.2, label: sleepy ? "Sleep in your cozy cabin" : "Your cabin (sleep after 19:00)", run: sleepy ? () => this.sleep(true) : undefined });
     }
 
-    // The fire sits right in front of the box: when both are in reach, the fire wins.
-    if (s.sticks > 0) list.push({ pos: w.fire.pos, radius: 2.4, label: `Add firewood (${s.sticks}) · 🔥 ${Math.ceil(s.fuel)}%`, run: () => this.feedFire(), priority: 2 });
+    // The fire sits right in front of the box. Carrying sticks, feeding the fire always comes first
+    // (even at bedtime: wood in, then bed); otherwise the box gets its turn at bedtime.
+    if (s.sticks > 0) list.push({ pos: w.fire.pos, radius: 2.4, label: `Add firewood (${s.sticks}) · 🔥 ${Math.ceil(s.fuel)}%`, run: () => this.feedFire(), priority: 10 });
     else if (s.fuel > 0) list.push({ pos: w.fire.pos, radius: 2.4, label: s.warmth < 98 ? "Warm your hands by the fire" : "Toasty warm already", run: s.warmth < 98 ? () => this.startWarming() : undefined, priority: 1 });
     else list.push({ pos: w.fire.pos, radius: 2.4, label: "The fire is out. Find sticks!", priority: 1 });
 
