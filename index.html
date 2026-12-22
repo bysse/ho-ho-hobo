@@ -1,84 +1,86 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ho Ho Hobo</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎅</text></svg>" />
-  <script type="module" crossorigin src="/ho-ho-hobo/assets/index-bPK6cxHj.js"></script>
-  <link rel="stylesheet" crossorigin href="/ho-ho-hobo/assets/index-DlMJsTwa.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Good Vibes · games</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>">
+  <style>
+    :root {
+      --bg: #fdf6e9;
+      --ink: #2b2d42;
+      --muted: #6b6e85;
+      --card: #fff;
+      --shadow: 0 1px 2px rgb(43 45 66 / 8%), 0 8px 24px rgb(43 45 66 / 8%);
+      font-family: "Nunito", "Quicksand", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      padding: clamp(24px, 6vw, 64px) 20px;
+    }
+    header, main { max-width: 880px; margin: 0 auto; }
+    h1 { font-size: clamp(2rem, 6vw, 3rem); margin: 0 0 6px; letter-spacing: -0.02em; }
+    header p { margin: 0 0 36px; color: var(--muted); font-size: 1.1rem; }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 20px;
+    }
+    a.game {
+      display: flex;
+      flex-direction: column;
+      background: var(--card);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      color: inherit;
+      text-decoration: none;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    a.game:hover, a.game:focus-visible { transform: translateY(-4px); box-shadow: 0 2px 4px rgb(43 45 66 / 10%), 0 16px 36px rgb(43 45 66 / 14%); }
+    a.game:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    .art {
+      height: 140px;
+      display: grid;
+      place-items: center;
+      font-size: 72px;
+      background: var(--tint);
+    }
+    .text { padding: 16px 20px 20px; }
+    h2 { margin: 0 0 4px; font-size: 1.35rem; }
+    .text p { margin: 0; color: var(--muted); line-height: 1.45; }
+    .tags { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .tags span { font-size: 0.8rem; padding: 3px 10px; border-radius: 999px; background: var(--bg); color: var(--muted); }
+    @media (prefers-reduced-motion: reduce) { a.game { transition: none; } a.game:hover { transform: none; } }
+  </style>
 </head>
 <body>
-  <canvas id="game"></canvas>
-
-  <div id="hud" class="hidden">
-    <div id="stats">
-      <div class="stat" id="stat-warmth"><span class="icon">🌡️</span><div class="bar"><div class="fill"></div></div></div>
-      <div class="stat" id="stat-hunger"><span class="icon">🍪</span><div class="bar"><div class="fill"></div></div></div>
-      <div class="stat" id="stat-energy"><span class="icon">💤</span><div class="bar"><div class="fill"></div></div></div>
-      <div class="stat" id="stat-belly" title="Belly: get round for Christmas"><span class="icon">🎅</span><div class="bar"><div class="fill"></div></div></div>
-      <div id="chips">
-        <div id="coins" class="chip">🪙 0</div>
-        <div id="sticks" class="chip">🪵 0/5</div>
-        <div id="cans" class="chip">🥫 0/12</div>
+  <header>
+    <h1>Good Vibes</h1>
+    <p>Small games that run in the browser. Pick one.</p>
+  </header>
+  <main>
+    <!-- One card per game; the link is the game's folder. -->
+    <a class="game" href="ho-ho-hobo/">
+      <div class="art" style="--tint: linear-gradient(160deg, #cfe3f7, #f4f8fc)">🎅</div>
+      <div class="text">
+        <h2>Ho Ho Hobo</h2>
+        <p>Santa lost everything at poker. Keep warm, earn coins and buy back the sleigh before Christmas Eve.</p>
+        <div class="tags"><span>3D</span><span>keyboard &amp; mouse</span><span>touch</span></div>
       </div>
-    </div>
-    <div id="calendar">
-      <div id="date">☀️ 08:00</div>
-      <div id="countdown">🎄 24 days until Christmas</div>
-      <button id="btn-mute" title="Sound (M)">🔊</button>
-    </div>
-    <div id="fire-label" class="hidden"></div>
-    <div id="deliver-mark" class="hidden"><div class="dm-arrow">▲</div><div class="dm-icon">🎁</div><div class="dm-text"></div></div>
-    <canvas id="minimap"></canvas>
-      <div id="missions"></div>
-    <div id="prompt" class="hidden"></div>
-    <div id="toasts"></div>
-    <div id="help">WASD move · Mouse look · Shift run · E interact · M sound · Wheel zoom</div>
-    <div id="look-hint" class="hidden">🖱️ Click to look around</div>
-  </div>
-
-  <div id="touch" class="hidden">
-    <div id="stick-zone"></div>
-    <div id="look-zone"></div>
-    <div id="stick-base"><div id="stick-knob"></div></div>
-  </div>
-
-  <div id="shop" class="modal hidden">
-    <div class="panel">
-      <h2 id="shop-title">Pawn Shop</h2>
-      <p id="shop-sub"></p>
-      <div id="shop-items"></div>
-      <button id="shop-close" class="btn ghost">Leave (Esc)</button>
-    </div>
-  </div>
-
-  <div id="title" class="modal">
-    <div class="panel title">
-      <h1>Ho Ho Hobo</h1>
-      <p class="story">
-        It was supposed to be a friendly game of poker with the elves.<br />
-        Santa bet the sleigh. Then the reindeer. Then the <em>hat</em>.<br />
-        Now he sleeps in a cardboard box at the edge of a very small planet.
-      </p>
-      <p class="story small">Deliver presents for coins, keep warm, eat something, sleep by the fire, and buy back everything from the pawn shop.</p>
-      <div id="loading">Loading… <span id="loading-pct">0%</span></div>
-      <div id="title-buttons" class="hidden">
-        <button id="btn-continue" class="btn hidden">Continue</button>
-        <button id="btn-new" class="btn">New game</button>
+    </a>
+    <a class="game" href="klockan/">
+      <div class="art" style="--tint: linear-gradient(160deg, #ffe3a3, #fff6dd)">🕐</div>
+      <div class="text">
+        <h2>Klockan</h2>
+        <p>Learn to read the clock: drag the hands, hear the time, set the time. In Swedish, for kids.</p>
+        <div class="tags"><span>kids</span><span>svenska</span><span>touch</span></div>
       </div>
-    </div>
-  </div>
-
-  <div id="vignette" class="hidden"></div>
-  <div id="caption" class="hidden"></div>
-  <div id="bubble" class="hidden"></div>
-  <div id="find" class="hidden"></div>
-  <div id="kid-bubble" class="hidden"></div>
-  <div id="folk-bubble" class="hidden"></div>
-  <div id="skip" class="hidden">Press any key to skip</div>
-
-  <div id="fade"><div id="fade-text"></div></div>
-
+    </a>
+  </main>
 </body>
 </html>

@@ -1,0 +1,177 @@
+:root {
+  --bg: #fdf6e9;
+  --ink: #2b2d42;
+  --muted: #7a7d94;
+  --hour: #2e6fdc;
+  --minute: #e2483d;
+  --good: #2f9e5b;
+  --bad: #d9822b;
+  --card: #fff;
+  --accent: #ffb703;
+  font-family: "Nunito", "Quicksand", "Comic Neue", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: none;
+  cursor: pointer;
+}
+
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: .5rem;
+  padding: .8rem .5rem 0;
+}
+
+.tab {
+  font-size: clamp(1rem, 3.5vw, 1.4rem);
+  font-weight: 700;
+  padding: .6em 1.1em;
+  border-radius: 999px;
+  background: #f0e4cc;
+}
+
+.tab.active { background: var(--accent); box-shadow: 0 3px 0 #d99a00; }
+
+main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem 3rem;
+  padding: 1rem;
+}
+
+.clockwrap { width: min(92vw, 62vh, 520px); }
+
+.clock {
+  width: 100%;
+  display: block;
+  touch-action: none;
+  overflow: visible;
+}
+
+.clock .rim { fill: var(--ink); }
+.clock .face { fill: #fff; }
+.clock .tick { stroke: #b9bccc; stroke-width: 1; }
+.clock .tick.big { stroke: var(--ink); stroke-width: 2.2; }
+.clock text {
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+.clock .num { font-size: 17px; font-weight: 800; fill: var(--ink); }
+.clock .num24 { font-size: 8px; font-weight: 700; fill: var(--hour); opacity: .55; }
+.clock .nummin { font-size: 6.5px; font-weight: 700; fill: #fff; }
+
+.clock .hand { stroke-linecap: round; pointer-events: none; }
+.clock .hand.hour { stroke: var(--hour); stroke-width: 8; }
+.clock .hand.minute { stroke: var(--minute); stroke-width: 5; }
+.clock .hit { stroke: transparent; stroke-width: 26; stroke-linecap: round; cursor: grab; }
+.clock .hub { fill: var(--ink); pointer-events: none; }
+.clock.dragging .hit { cursor: grabbing; }
+.clock.drag-hour .hourg .hand,
+.clock.drag-minute .ming .hand { filter: drop-shadow(0 0 3px rgba(0, 0, 0, .35)); }
+
+.clock .ghost .hand { opacity: .28; stroke-dasharray: 3 4; }
+
+.clock.right .face { fill: #e3f6e9; transition: fill .3s; }
+.clock.wrong { animation: shake .4s; }
+@keyframes shake {
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+
+.panel {
+  width: min(92vw, 440px);
+  text-align: center;
+}
+
+.phrase {
+  font-size: clamp(1.8rem, 6vw, 2.6rem);
+  font-weight: 800;
+  margin: 0 0 1rem;
+  min-height: 1.3em;
+}
+
+.digits { display: flex; gap: 1rem; justify-content: center; }
+
+.digit {
+  flex: 1;
+  background: var(--card);
+  border-radius: 1.2rem;
+  padding: .8rem .5rem;
+  box-shadow: 0 3px 0 #eadfc8;
+  display: flex;
+  flex-direction: column;
+}
+
+.dlabel { font-size: .9rem; color: var(--muted); font-weight: 700; }
+.dval {
+  font-size: clamp(2.2rem, 8vw, 3rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.dsub { font-size: .95rem; color: var(--muted); }
+
+.buttons {
+  display: flex;
+  gap: .8rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 1.2rem 0 .4rem;
+}
+
+.big {
+  font-size: 1.3rem;
+  font-weight: 800;
+  padding: .7em 1.3em;
+  border-radius: 1rem;
+  background: var(--good);
+  color: #fff;
+  box-shadow: 0 4px 0 #1f7442;
+}
+.big.alt { background: var(--hour); box-shadow: 0 4px 0 #1f4fa3; }
+.big:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, .3); }
+
+.levels { display: flex; gap: .4rem; justify-content: center; flex-wrap: wrap; margin-bottom: .6rem; }
+.chip {
+  font-weight: 700;
+  padding: .4em .9em;
+  border-radius: 999px;
+  background: #f0e4cc;
+}
+.chip.active { background: var(--ink); color: #fff; }
+
+.prompt { font-size: 1.2rem; color: var(--muted); margin: .8rem 0 .2rem; font-weight: 700; }
+.question {
+  font-size: clamp(2rem, 7vw, 2.8rem);
+  font-weight: 800;
+  margin: 0;
+  min-height: 1.3em;
+}
+
+.feedback { font-size: 1.3rem; font-weight: 800; min-height: 1.6em; margin: .6rem 0; }
+.feedback.good { color: var(--good); }
+.feedback.bad { color: var(--bad); }
+.feedback.hint { color: var(--hour); font-size: 1.1rem; }
+
+.score { font-size: 1.4rem; font-weight: 800; margin: 0; }
+
+.helptoggle { display: inline-block; margin-top: 1.4rem; color: var(--muted); font-size: .95rem; }
+
+[hidden] { display: none !important; }

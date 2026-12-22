@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Klockan</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-mode="free" class="tab active">🕐 Leka</button>
+    <button role="tab" data-mode="listen" class="tab">👂 Lyssna</button>
+    <button role="tab" data-mode="read" class="tab">📖 Läsa</button>
+  </nav>
+
+  <main>
+    <div class="clockwrap">
+      <svg id="clock" class="clock" aria-label="Klocka"></svg>
+    </div>
+
+    <section class="panel">
+      <!-- Free play -->
+      <div data-panel="free">
+        <p class="phrase" id="free-phrase"></p>
+        <div class="digits">
+          <div class="digit"><span class="dlabel">12 timmar</span><span id="free-12" class="dval"></span><span id="free-part" class="dsub"></span></div>
+          <div class="digit"><span class="dlabel">24 timmar</span><span id="free-24" class="dval"></span><span class="dsub">&nbsp;</span></div>
+        </div>
+        <div class="buttons">
+          <button id="free-say" class="big">🔊 Säg tiden</button>
+          <button id="free-flip" class="big alt" title="Byt mellan förmiddag och eftermiddag">🌙 / ☀️</button>
+        </div>
+      </div>
+
+      <!-- Listen and read quizzes share this panel -->
+      <div data-panel="quiz" hidden>
+        <div class="levels" id="levels"></div>
+        <div id="read-format" class="levels small" hidden>
+          <button data-format="words" class="chip active">Ord</button>
+          <button data-format="12" class="chip">3:15</button>
+          <button data-format="24" class="chip">15:15</button>
+        </div>
+        <p class="prompt" id="prompt"></p>
+        <p class="question" id="question"></p>
+        <div class="buttons">
+          <button id="quiz-hear" class="big alt">🔊 Lyssna igen</button>
+          <button id="quiz-check" class="big">✔ Klar!</button>
+          <button id="quiz-next" class="big" hidden>Nästa ▶</button>
+        </div>
+        <p class="feedback" id="feedback"></p>
+        <p class="score">⭐ <span id="score">0</span></p>
+      </div>
+
+      <label class="helptoggle"><input type="checkbox" id="helpers" checked> Visa hjälpsiffror</label>
+    </section>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
