@@ -10,15 +10,13 @@ by the campfire, and buy back your hat, sleeping bag, sleigh, reindeer and final
 just               # install deps if needed, start the dev server, open the browser
 just play          # production build, served locally
 just models        # regenerate every model with Blender (or: just models santa tree)
-just deploy        # build and push dist/ to the `release` branch for GitHub Pages
+just deploy        # deploy the whole goodvibes site (menu + all games) to GitHub Pages
 just --list        # everything else
 ```
 
-`just deploy` needs a clean working tree and an `origin` remote on GitHub. It builds with the
-base path `/<repo>/` (override with `--base /path/` or `DEPLOY_BASE`), commits `dist/` to the
-`release` branch without touching your checkout, pushes it and prints the Pages URL. Each release
-commit names the source commit it was built from. `--no-push` stops before pushing. One-time setup:
-GitHub → Settings → Pages → Deploy from a branch → `release` / `(root)`.
+Ho Ho Hobo lives in the goodvibes repository; `just deploy` runs the root deploy, which builds
+every game, puts this one at `/<repo>/ho-ho-hobo/` and pushes the site to the `release` branch.
+See the root README.
 
 Without `just`: `npm install && npm run dev`, then open http://localhost:5173.
 

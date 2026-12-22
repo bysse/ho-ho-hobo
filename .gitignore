@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+previews/
+__pycache__/
+*.log
+.site-preview/
+
+# Klockan's raw voice recordings stay local; only the labelled clips in klockan/audio/ ship.
+klockan/*.m4a
+klockan/clips/

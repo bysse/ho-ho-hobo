@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build the game and publish dist/ to the `release` branch that GitHub Pages serves.
+# Build the site (menu + games) and publish dist/ to the `release` branch that GitHub Pages serves.
 #
 # Usage: scripts/deploy.sh [--base PATH] [--no-push]
-#   --base PATH  Vite base path (env DEPLOY_BASE); default /<repo>/ for a project site
+#   --base PATH  site base path (env DEPLOY_BASE); default /<repo>/ for a project site
 #   --no-push    build and commit the release branch locally, but don't push
 #
 # The release commit is made with git plumbing (a temporary index), so the
@@ -56,8 +56,7 @@ src_short="$(git rev-parse --short HEAD)"
 src_branch="$(git rev-parse --abbrev-ref HEAD)"
 
 echo "deploy: building $src_short with base $base"
-npm run build -- --base "$base"
-touch dist/.nojekyll
+scripts/build-site.sh "$base"
 
 # Continue the existing release history: the remote branch if there is one, else the local one.
 parent=""

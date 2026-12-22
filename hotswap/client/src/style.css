@@ -1,0 +1,106 @@
+:root {
+  --ink: #2b2d42;
+  --paper: #fdf6e9;
+  --accent: #ff6b5b;
+  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d6df; }
+#app { position: fixed; inset: 0; }
+#app canvas { display: block; }
+.label-layer { position: fixed; inset: 0; pointer-events: none; }
+
+.panel {
+  position: fixed;
+  background: rgba(253, 246, 233, 0.92);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 var(--ink);
+  padding: 12px 14px;
+}
+button, select, input {
+  font: inherit;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  padding: 6px 12px;
+  background: #fff;
+  color: var(--ink);
+}
+button { background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+button:active { transform: translate(2px, 2px); box-shadow: none; }
+button.ghost { background: #fff; color: var(--ink); padding: 3px 9px; font-size: 13px; }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.small { font-size: 13px; opacity: 0.85; }
+code { background: #fff; padding: 1px 6px; border-radius: 6px; border: 1px solid #0002; }
+
+.join { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 360px; display: flex; flex-direction: column; gap: 12px; }
+.join h1 { margin: 0; letter-spacing: 6px; font-size: 40px; color: var(--accent); text-shadow: 3px 3px 0 var(--ink); }
+.join .tag { margin: 0; }
+.join label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 14px; }
+
+.tl { top: 14px; left: 14px; min-width: 220px; }
+.tr { top: 14px; right: 14px; min-width: 220px; }
+.bottom { bottom: 14px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 8px 14px; }
+.area { font-size: 20px; font-weight: 800; }
+.goals { list-style: none; padding: 0; margin: 8px 0; font-weight: 700; }
+.goals li { padding: 2px 0; opacity: 0.75; }
+.goals li.ok { color: #1e8449; opacity: 1; }
+#players { list-style: none; padding: 0; margin: 8px 0 0; }
+#players li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+#players .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); }
+
+.prompt {
+  position: fixed; left: 50%; top: 62%; transform: translateX(-50%);
+  background: var(--ink); color: var(--paper); padding: 8px 14px; border-radius: 10px;
+  font-weight: 700; font-size: 15px; pointer-events: none; white-space: nowrap;
+}
+.prompt.bad { background: #8d2a2a; }
+kbd { background: var(--paper); color: var(--ink); border-radius: 5px; padding: 0 6px; margin-right: 6px; font-family: inherit; }
+.meter { bottom: 64px; left: 50%; transform: translateX(-50%); width: 320px; padding: 8px 12px; font-weight: 700; font-size: 14px; }
+.meter .bar { height: 10px; border: 2px solid var(--ink); border-radius: 6px; margin-top: 5px; overflow: hidden; background: #fff; }
+#meterfill { height: 100%; width: 0; transition: width 0.08s linear; }
+.lockhint {
+  position: fixed; left: 50%; top: 18px; transform: translateX(-50%);
+  background: #2b2d42cc; color: var(--paper); padding: 10px 18px; border-radius: 12px; font-weight: 700; pointer-events: none;
+}
+.lockhint[hidden] { display: none; }
+
+.tip {
+  position: fixed;
+  pointer-events: none;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  transform: translate(14px, 14px);
+  max-width: 260px;
+}
+#toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.toast { background: var(--ink); color: var(--paper); padding: 7px 14px; border-radius: 10px; font-size: 14px; animation: toast 3s forwards; }
+.toast.error { background: #c0392b; }
+.toast.good { background: #27ae60; }
+@keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 8%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+
+.nametag {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  transform: translateY(-18px);
+  white-space: nowrap;
+}
+.goaltag {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #fffd;
+  border: 2px solid var(--ink);
+  white-space: nowrap;
+}
+.goaltag.met { background: #2ecc71; color: #fff; }

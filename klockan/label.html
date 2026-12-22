@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><title>Etikettera ljudklipp</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:760px;margin:2em auto;padding:0 1em;color:#222}
+h1{font-size:1.3em} .hint{color:#666;font-size:.9em}
+table{width:100%;border-collapse:collapse} td{padding:4px 6px;border-bottom:1px solid #eee}
+tr.cur{background:#fff6d6} button{cursor:pointer}
+input{width:100%;font-size:1em;padding:4px} .src{color:#888;font-size:.85em;white-space:nowrap}
+.bar{position:sticky;top:0;background:#fff;padding:.6em 0;border-bottom:1px solid #ddd;margin-bottom:.5em}
+</style></head><body>
+<div class="bar"><h1>Etikettera ljudklipp</h1>
+<div class="hint">Enter = spara &amp; nästa klipp (spelas upp automatiskt) · Ctrl+Space = spela igen · Tom = hoppa över. Skriv <code>-</code> för skräp. Sparas i webbläsaren automatiskt.</div>
+<p><button id="exp">Ladda ner labels.json</button> <span id="cnt"></span></p></div>
+<table id="t"></table>
+<audio id="a"></audio>
+<script>
+const clips=[{"file": "Klockaaaa_01.wav", "source": "Klockaaaa.m4a", "start": 0.97, "end": 1.6, "label": ""}, {"file": "Klockaaaa_02.wav", "source": "Klockaaaa.m4a", "start": 3.3, "end": 4.0, "label": ""}, {"file": "Klockaaaa_03.wav", "source": "Klockaaaa.m4a", "start": 5.32, "end": 6.14, "label": ""}, {"file": "Klockaaaa_04.wav", "source": "Klockaaaa.m4a", "start": 7.33, "end": 8.12, "label": ""}, {"file": "Klockaaaa_05.wav", "source": "Klockaaaa.m4a", "start": 9.33, "end": 9.94, "label": ""}, {"file": "Klockaaaa_06.wav", "source": "Klockaaaa.m4a", "start": 10.82, "end": 11.24, "label": ""}, {"file": "Klockaaaa_07.wav", "source": "Klockaaaa.m4a", "start": 13.66, "end": 14.05, "label": ""}, {"file": "Klockaaaa_08.wav", "source": "Klockaaaa.m4a", "start": 15.44, "end": 16.13, "label": ""}, {"file": "Klockaaaa_09.wav", "source": "Klockaaaa.m4a", "start": 17.36, "end": 17.94, "label": ""}, {"file": "Klockaaaa_10.wav", "source": "Klockaaaa.m4a", "start": 19.01, "end": 19.62, "label": ""}, {"file": "Klockaaaa_11.wav", "source": "Klockaaaa.m4a", "start": 20.66, "end": 21.21, "label": ""}, {"file": "Klockaaaa_12.wav", "source": "Klockaaaa.m4a", "start": 22.12, "end": 22.62, "label": ""}, {"file": "Klock_01.wav", "source": "Klock.m4a", "start": 0.85, "end": 1.48, "label": ""}, {"file": "Klock_02.wav", "source": "Klock.m4a", "start": 3.1, "end": 3.7, "label": ""}, {"file": "Klock_03.wav", "source": "Klock.m4a", "start": 5.03, "end": 5.45, "label": ""}, {"file": "Klock_04.wav", "source": "Klock.m4a", "start": 7.19, "end": 7.77, "label": ""}, {"file": "Klock_05.wav", "source": "Klock.m4a", "start": 8.82, "end": 9.48, "label": ""}, {"file": "Klock_06.wav", "source": "Klock.m4a", "start": 10.67, "end": 11.3, "label": ""}, {"file": "Klock_07.wav", "source": "Klock.m4a", "start": 12.82, "end": 13.72, "label": ""}, {"file": "Klock_08.wav", "source": "Klock.m4a", "start": 14.9, "end": 15.55, "label": ""}, {"file": "Klock_09.wav", "source": "Klock.m4a", "start": 16.65, "end": 17.31, "label": ""}, {"file": "Klock_10.wav", "source": "Klock.m4a", "start": 19.29, "end": 20.36, "label": ""}, {"file": "Klock_11.wav", "source": "Klock.m4a", "start": 21.64, "end": 22.5, "label": ""}, {"file": "Klock_12.wav", "source": "Klock.m4a", "start": 23.04, "end": 23.74, "label": ""}, {"file": "Klock_13.wav", "source": "Klock.m4a", "start": 24.71, "end": 25.55, "label": ""}, {"file": "Numbers_01.wav", "source": "Numbers.m4a", "start": 0.83, "end": 1.42, "label": ""}, {"file": "Numbers_02.wav", "source": "Numbers.m4a", "start": 1.91, "end": 2.29, "label": ""}, {"file": "Numbers_03.wav", "source": "Numbers.m4a", "start": 3.18, "end": 3.59, "label": ""}, {"file": "Numbers_04.wav", "source": "Numbers.m4a", "start": 4.66, "end": 5.16, "label": ""}, {"file": "Numbers_05.wav", "source": "Numbers.m4a", "start": 6.0, "end": 6.44, "label": ""}, {"file": "Numbers_06.wav", "source": "Numbers.m4a", "start": 7.38, "end": 7.74, "label": ""}, {"file": "Numbers_07.wav", "source": "Numbers.m4a", "start": 8.66, "end": 9.13, "label": ""}, {"file": "Numbers_08.wav", "source": "Numbers.m4a", "start": 9.93, "end": 10.48, "label": ""}, {"file": "Numbers_09.wav", "source": "Numbers.m4a", "start": 11.35, "end": 11.88, "label": ""}, {"file": "Numbers_10.wav", "source": "Numbers.m4a", "start": 12.82, "end": 13.31, "label": ""}, {"file": "Numbers_11.wav", "source": "Numbers.m4a", "start": 14.52, "end": 15.06, "label": ""}, {"file": "Numbers_12.wav", "source": "Numbers.m4a", "start": 15.83, "end": 16.31, "label": ""}, {"file": "Numbers_13.wav", "source": "Numbers.m4a", "start": 17.14, "end": 17.72, "label": ""}, {"file": "Numbers_14.wav", "source": "Numbers.m4a", "start": 18.67, "end": 19.24, "label": ""}, {"file": "Numbers_15.wav", "source": "Numbers.m4a", "start": 20.25, "end": 20.84, "label": ""}, {"file": "Numbers_16.wav", "source": "Numbers.m4a", "start": 21.89, "end": 22.52, "label": ""}, {"file": "Numbers_17.wav", "source": "Numbers.m4a", "start": 23.37, "end": 23.97, "label": ""}, {"file": "Numbers_18.wav", "source": "Numbers.m4a", "start": 24.83, "end": 25.43, "label": ""}, {"file": "Numbers_19.wav", "source": "Numbers.m4a", "start": 26.29, "end": 26.87, "label": ""}, {"file": "Numbers_20.wav", "source": "Numbers.m4a", "start": 27.91, "end": 28.52, "label": ""}, {"file": "Numbers_21.wav", "source": "Numbers.m4a", "start": 29.74, "end": 30.07, "label": ""}, {"file": "Numbers_22.wav", "source": "Numbers.m4a", "start": 31.36, "end": 31.78, "label": ""}, {"file": "Numbers_23.wav", "source": "Numbers.m4a", "start": 32.66, "end": 33.94, "label": ""}];
+const KEY="klockan-labels";
+const saved=JSON.parse(localStorage.getItem(KEY)||"{}");
+const a=document.getElementById("a"),t=document.getElementById("t");
+let cur=0;
+function save(){const o={};document.querySelectorAll("input").forEach((el,i)=>{if(el.value.trim())o[clips[i].file]=el.value.trim()});localStorage.setItem(KEY,JSON.stringify(o));document.getElementById("cnt").textContent=Object.keys(o).length+" / "+clips.length+" etiketterade"}
+function play(i){cur=i;document.querySelectorAll("tr").forEach((r,j)=>r.classList.toggle("cur",j===i));a.src="clips/"+clips[i].file;a.play()}
+clips.forEach((c,i)=>{const r=t.insertRow();
+ r.innerHTML=`<td><button>▶</button></td><td class="src">${c.file}<br>${(c.end-c.start).toFixed(2)} s</td><td><input></td>`;
+ const inp=r.querySelector("input");inp.value=saved[c.file]||"";
+ r.querySelector("button").onclick=()=>{play(i);inp.focus()};
+ inp.onfocus=()=>{if(cur!==i)play(i)};
+ inp.oninput=save;
+ inp.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();save();const n=document.querySelectorAll("input")[i+1];if(n){n.focus()}}
+  if(e.key===" "&&e.ctrlKey){e.preventDefault();play(i)}};
+});
+document.getElementById("exp").onclick=()=>{save();const o=clips.map(c=>({...c,label:JSON.parse(localStorage.getItem(KEY))[c.file]||""}));
+ const b=new Blob([JSON.stringify(o,null,1)],{type:"application/json"});const l=document.createElement("a");l.href=URL.createObjectURL(b);l.download="labels.json";l.click()};
+save();
+</script></body></html>

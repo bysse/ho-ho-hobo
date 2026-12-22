@@ -1,0 +1,22 @@
+<!DOCTYPE html><meta charset="utf-8"><body><svg id="c" style="width:440px;height:440px;position:absolute;left:0;top:0"></svg><pre id="out"></pre>
+<script type="module">
+// Drives the clock with synthetic pointer events. Open via a local server, or dump-dom in headless Chrome.
+import { Clock } from "../js/clock.js";
+import { digital24 } from "../js/time.js";
+const svg = document.getElementById("c");
+const clock = new Clock(svg);
+const r = svg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2 * 0.6 / 1.1 * 1.0;
+const at = (deg, rad = R) => ({ clientX: cx + Math.sin(deg * Math.PI / 180) * rad, clientY: cy - Math.cos(deg * Math.PI / 180) * rad, pointerId: 1, bubbles: true });
+const fire = (type, deg, target = svg) => target.dispatchEvent(new PointerEvent(type, at(deg)));
+const res = [];
+const check = (name, want) => res.push(`${digital24(clock.time) === want ? "ok  " : "FAIL"} ${name}: ${digital24(clock.time)} (want ${want})`);
+const sweep = (from, to, step, el) => { fire("pointerdown", from, el); for (let d = from; step > 0 ? d <= to : d >= to; d += step) fire("pointermove", d); fire("pointerup", to); };
+const minEl = svg.querySelector(".ming .hit"), hourEl = svg.querySelector(".hourg .hit");
+clock.set(0); sweep(0, 90, 10, minEl); check("minute to 3", "00:15");
+clock.set(0); sweep(0, 400, 10, minEl); check("minute full turn + 40deg", "01:05");
+clock.set(0); sweep(360, 270, -10, minEl); check("minute backwards over 12", "23:45");
+clock.set(3 * 60 + 45); sweep(112, 172, 5, hourEl); check("hour 3:45 dragged two hours", "05:45");
+clock.set(11 * 60); sweep(330, 400, 5, hourEl); check("hour past 12 into afternoon", "13:00");
+clock.set(0); sweep(87, 93, 1, minEl); check("snap near 3", "00:15");
+document.getElementById("out").textContent = res.join("\n");
+</script>

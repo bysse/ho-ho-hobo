@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hotswap</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="join" class="panel join">
+      <h1>HOTSWAP</h1>
+      <p class="tag">Grab a plug, run, and bring odd machines back to life. 1 to 4 tinkerers.</p>
+      <label>Your name <input id="name" maxlength="16" placeholder="Tinkerer" autocomplete="off" /></label>
+      <label>World code <input id="room" maxlength="24" placeholder="random" autocomplete="off" /></label>
+      <button id="go">Enter</button>
+      <p class="small">Share the world code (or the URL once you're in) with up to 3 friends.</p>
+    </div>
+    <div id="hud" hidden>
+      <div class="panel tl">
+        <div class="area" id="area"></div>
+        <ul id="goals" class="goals"></ul>
+        <button id="reset" class="ghost">Reset cables</button>
+      </div>
+      <div class="panel tr">
+        <div class="row">World <code id="roomcode"></code> <button id="copy" class="ghost">Copy link</button></div>
+        <ul id="players"></ul>
+      </div>
+      <div id="prompt" class="prompt" hidden></div>
+      <div id="meter" class="panel meter" hidden>
+        <div id="meterlabel"></div>
+        <div class="bar"><div id="meterfill"></div></div>
+      </div>
+      <div class="panel bottom small">
+        <b>WASD</b> move · <b>Shift</b> run · <b>Space</b> jump · <b>E</b>/click grab · plug · drop · <b>Q</b> drop · <b>mouse</b> look · <b>wheel</b> zoom
+      </div>
+      <div id="lockhint" class="lockhint">Click to look around</div>
+      <div id="toasts"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
